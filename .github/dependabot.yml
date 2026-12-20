@@ -1,0 +1,57 @@
+version: 2
+updates:
+  # The action pins in .github/workflows. GitHub's own actions are pinned to
+  # major tags, and aunger/vcs-automation's actions to the commit of a release
+  # tag, with the tag in a comment beside it. This entry bumps both: the
+  # commit pins move when vcs-automation tags a newer release.
+  # Two groups, so a week's bumps arrive as at most two pull requests: one
+  # for vcs-automation's releases, the owner's own code already reviewed in
+  # that repository, and one for every other action. Neither then holds the
+  # other back.
+  # The cooldown block keeps Dependabot's three-day delay for GitHub's actions
+  # and lifts it for vcs-automation's, whose releases this repository's owner
+  # tags: the delay guards against nothing there, and held v1.1.0 back on the
+  # day it was tagged. The cooldown exclude list and both groups' patterns
+  # match the dependency name, which for a subpath action pinned to a SHA is
+  # owner/repo/path, so both that form and the bare owner/repo are listed.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "11:00"
+      timezone: "UTC"
+    cooldown:
+      default-days: 3
+      exclude:
+        - "aunger/vcs-automation"
+        - "aunger/vcs-automation/*"
+    groups:
+      aunger-automation:
+        patterns:
+          - "aunger/vcs-automation"
+          - "aunger/vcs-automation/*"
+      actions:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "aunger/vcs-automation"
+          - "aunger/vcs-automation/*"
+
+  # The Claude Code CLI test.yml installs for `claude plugin validate`, pinned
+  # exactly in tests/claude-code/package.json and installed with `npm ci` from
+  # the lock beside it. The directory holds nothing else, so this entry proposes
+  # only Claude Code; its platform packages move in the same pull request.
+  # The cooldown block holds each Claude Code release for three days before
+  # Dependabot proposes it, the delay every third-party dependency here gets.
+  # Only the entry above lifts it, and only for vcs-automation's releases,
+  # which are the owner's own.
+  - package-ecosystem: "npm"
+    directory: "/tests/claude-code"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "13:00"
+      timezone: "UTC"
+    cooldown:
+      default-days: 3

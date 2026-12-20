@@ -1,0 +1,60 @@
+name: Test
+
+# Validates the marketplace and the plugin's manifest, runs the plugin's tests
+# through aunger/vcs-automation's run-python-tests action, and checks the
+# workflows' checkouts with its privileged-checkout-guard. The README's Testing
+# section runs the same commands locally.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Claude Code
+        # npm ci installs the version tests/claude-code pins, checked against
+        # its lock; Dependabot's npm entry proposes its bumps.
+        working-directory: tests/claude-code
+        run: |
+          npm ci
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Validate the marketplace and the plugin
+        run: |
+          set -e
+          claude plugin validate .
+          claude plugin validate plugins/ersatz
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.x'
+      - name: Run the shell and Python tests
+        # Pinned to the commit of an aunger/vcs-automation release tag.
+        uses: aunger/vcs-automation/run-python-tests@5dfcd55a34be17299c7fcadedd207191eb98132c # v1.4.0
+        with:
+          paths: |
+            plugins
+            tests
+
+  privileged-checkout-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.x'
+      - name: Check the workflows' checkouts
+        # Fails when a job a pull request can trigger, holding a write scope,
+        # checks out pull request code.
+        uses: aunger/vcs-automation/privileged-checkout-guard@5dfcd55a34be17299c7fcadedd207191eb98132c # v1.4.0
