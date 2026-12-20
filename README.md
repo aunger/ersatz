@@ -16,6 +16,8 @@ That line needs Claude Code 2.1.275 or later. On earlier versions, run `/plugin 
 
 ## Testing
 
+From the repository root. CI (`.github/workflows/test.yml`) runs the same commands, with the Claude Code version `tests/claude-code/package.json` pins.
+
 ```
 claude plugin validate .
 claude plugin validate plugins/ersatz

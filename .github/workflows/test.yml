@@ -1,0 +1,41 @@
+name: Test
+
+# Validates the marketplace and the plugin's manifest, and runs the plugin's
+# tests. The README's Testing section runs the same commands locally.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Claude Code
+        # npm ci installs the version tests/claude-code pins, checked against
+        # its lock; Dependabot's npm entry proposes its bumps.
+        working-directory: tests/claude-code
+        run: |
+          npm ci
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Validate the marketplace and the plugin
+        run: |
+          set -e
+          claude plugin validate .
+          claude plugin validate plugins/ersatz
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.x'
+      - name: Run the plugin's tests
+        run: python3 -m unittest discover -s plugins/ersatz/tests -v
