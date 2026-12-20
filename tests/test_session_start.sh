@@ -114,6 +114,25 @@ else
     pass "a pin the remote does not have fails the run without running a script"
 fi
 
+# A PATH with what the bootstrap and the stand-in need, and no timeout(1), as on
+# stock macOS.
+NO_TIMEOUT_BIN="$TMP/no-timeout-bin"
+mkdir "$NO_TIMEOUT_BIN"
+for tool in bash git python3 mktemp rm cat dirname; do
+    ln -s "$(command -v "$tool")" "$NO_TIMEOUT_BIN/$tool"
+done
+write_marketplace "$PINNED_SHA"
+printf '0\n' > "$MARKETPLACE_DIR/exit-code"
+if (cd / && PATH="$NO_TIMEOUT_BIN" TMPDIR="$TMP/tmpdir" GIT_CONFIG_COUNT=1 \
+        GIT_CONFIG_KEY_0="url.file://$TMP/remote/.insteadOf" \
+        GIT_CONFIG_VALUE_0="https://github.com/" \
+        "$NO_TIMEOUT_BIN/bash" "$CHECKOUT/.claude/install-plugins.sh" > "$TMP/stdout" 2> "$TMP/stderr") \
+        && [[ "$(cat "$TMP/stdout")" == "pinned install-plugins.sh|1|$MARKETPLACE_DIR" ]]; then
+    pass "without timeout on PATH, it still fetches the pin and runs its script"
+else
+    fail "without timeout on PATH, it should still fetch the pin and run its script; stdout: $(cat "$TMP/stdout"); stderr: $(cat "$TMP/stderr")"
+fi
+
 echo ""
 echo "=== (b) the session-start hook runs install-plugins.sh only in a cloud session, and reports its failure ==="
 # A copy of the hook in its own .claude/hooks/, beside a stand-in install-plugins.sh

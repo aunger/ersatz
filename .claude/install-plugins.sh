@@ -4,8 +4,9 @@
 # fetched at that pin, so this repository keeps no copy of it. These are the lines in
 # dot-and-tilde's plugins/orchestrate/README.md, "Installing from a `SessionStart`
 # hook", with the marketplace found beside this file rather than through
-# CLAUDE_PROJECT_DIR, so a person can run it from anywhere; the hook reports a
-# failure instead.
+# CLAUDE_PROJECT_DIR, so a person can run it from anywhere, and with the fetch's
+# timeout(1) used only where it exists, so it also runs on stock macOS; the hook
+# reports a failure instead.
 #
 # The session-start hook runs it in cloud sessions; anyone can run it again. The
 # comment at the top of dot-and-tilde's script says what it does and prints: one
@@ -20,7 +21,11 @@ script=$(
     tmp=$(mktemp -d) && trap 'rm -rf "$tmp"' EXIT &&
     read -r url sha < <(python3 -c 'import json, sys; s = json.load(open(sys.argv[1]))["plugins"][0]["source"]; print(s["url"], s["sha"])' "$marketplace_dir/.claude-plugin/marketplace.json") &&
     git init -q --bare "$tmp" &&
-    timeout 120 git --git-dir "$tmp" fetch -q --depth 1 "https://github.com/$url" "$sha" &&
+    # Stock macOS has no timeout(1), so the fetch is bounded only where it exists.
+    # A string, not an array: bash 3.2 under set -u calls an empty array unbound.
+    limit=$(command -v timeout > /dev/null && echo "timeout 120" || true) &&
+    # shellcheck disable=SC2086 # $limit is empty or two words, split on purpose.
+    $limit git --git-dir "$tmp" fetch -q --depth 1 "https://github.com/$url" "$sha" &&
     git --git-dir "$tmp" show FETCH_HEAD:.claude/install-plugins.sh
 ) &&
 bash -c "$script" install-plugins.sh "$marketplace_dir"
