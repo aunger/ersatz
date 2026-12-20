@@ -1,0 +1,17 @@
+{
+  "_comment": "The orchestrate plugin's settings for this repository; its README documents each key, and tests/test_orchestrate_config.py checks this file.",
+  "repository": "aunger/ersatz",
+  "_comment_named_checks": "The jobs of test.yml and codeql.yml. The merge gate is left off.",
+  "named_checks": [
+    "validate",
+    "tests",
+    "privileged-checkout-guard",
+    "Analyze (actions)",
+    "Analyze (python)"
+  ],
+  "_comment_ignored": "The merge gate, red by design for the whole cycle.",
+  "ignored_check_regex": "^Administrative merge holds \\(not failure\\)$",
+  "verification_plan_marker": "<!-- orchestrate-verification-plan -->",
+  "default_model": "opus",
+  "max_rounds": 4
+}
