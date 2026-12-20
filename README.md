@@ -16,10 +16,18 @@ That line needs Claude Code 2.1.275 or later. On earlier versions, run `/plugin 
 
 ## Testing
 
-From the repository root. CI (`.github/workflows/test.yml`) runs the same commands, with the Claude Code version `tests/claude-code/package.json` pins.
+From the repository root, as CI does.
+CI runs the tests through the `run-python-tests` action of [aunger/vcs-automation](https://github.com/aunger/vcs-automation), at the commit `.github/workflows/test.yml` pins, with the Claude Code version `tests/claude-code/package.json` pins for the validations.
+The four commands after the two validations put a checkout of that repository beside this one at that commit, cloning it the first time, and run the tests through it, so discovery and skips match CI's.
 
-```
+```bash
 claude plugin validate .
 claude plugin validate plugins/ersatz
-python3 -m unittest discover -s plugins/ersatz/tests
+sha=$(grep -o 'run-python-tests@[0-9a-f]\{40\}' .github/workflows/test.yml | cut -d@ -f2)
+[ -d ../vcs-automation ] || git clone -q https://github.com/aunger/vcs-automation ../vcs-automation
+git -C ../vcs-automation fetch -q origin "$sha" && git -C ../vcs-automation checkout -q "$sha"
+TEST_PATHS=$'plugins\ntests' ../vcs-automation/run-python-tests/run_tests.sh
 ```
+
+The action runs every `test_*.sh` and `test_*.py` under `plugins` and `tests`.
+Run the plugin's tests alone with `python3 -m unittest discover -s plugins/ersatz/tests`.
