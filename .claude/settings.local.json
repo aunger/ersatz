@@ -1,0 +1,16 @@
+{
+  "enabledPlugins": {
+    "orchestrate@ersatz-tools": true,
+    "github-supplement@ersatz-tools": true,
+    "bag-o-agents@ersatz-tools": true,
+    "agent-citizenship@ersatz-tools": true
+  },
+  "extraKnownMarketplaces": {
+    "ersatz-tools": {
+      "source": {
+        "source": "directory",
+        "path": "/home/user/ersatz/.claude/ersatz-tools"
+      }
+    }
+  }
+}
