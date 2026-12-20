@@ -1,2 +1,7 @@
 __pycache__/
 node_modules/
+
+# Claude Code and orchestrate (per-user settings, worktrees, and per-session hook state)
+.claude/settings.local.json
+.claude/worktrees/
+.state/

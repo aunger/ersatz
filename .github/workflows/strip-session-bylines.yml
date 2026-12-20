@@ -6,6 +6,12 @@ name: Strip Claude session-URL bylines
 # it cleans that whole issue or pull request instead: its description and
 # every comment and review.
 #
+# The other half of the same policy is the `attribution` block of
+# .claude/settings.json, which tells Claude Code to add no attribution or
+# session link to the commits and pull requests it writes here. That reaches
+# only contributors who use Claude Code in a checkout of this repository; this
+# workflow catches what still gets through.
+#
 # The actor guard keeps the action's own edits from running it again; an edit
 # made with GITHUB_TOKEN starts no run anyway.
 #
