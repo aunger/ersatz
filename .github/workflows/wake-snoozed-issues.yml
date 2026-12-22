@@ -12,6 +12,9 @@ name: Wake snoozed issues
 # rather than resuming mid-cycle; propagate-issue-labels.yml never copies them
 # either. tests/test_workflow_tables.py checks both pairings.
 #
+# Offset from archive-stale-test-failures.yml's cron, so the two daily
+# issue-label jobs do not start at the same minute.
+#
 # No checkout: the action runs its own copy of the script, at the commit the
 # `uses:` line pins.
 

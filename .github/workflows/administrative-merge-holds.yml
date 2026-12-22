@@ -28,6 +28,8 @@ name: Administrative merge holds
 # `changes requested` and open the gate.
 # The p1 to p4 set keeps an issue or pull request to one priority label, and
 # the snooze set keeps an issue on one rung of snooze-issues.yml's ladder.
+# The `test-failure` prefix keeps `test-failure` and `test-failure-archive`
+# apart; archive-stale-test-failures.yml swaps one for the other.
 #
 # The tables are shared: propagate-issue-labels.yml and
 # reconcile-issue-labels.yml take the same sets and prefixes, and
@@ -70,7 +72,7 @@ jobs:
               ["snooze 3 days", "snooze 7 days", "snooze 14 days", "snooze 30 days", "snooze 90 days", "snooze 180 days"]
             ]
           exclusive-prefixes: |
-            ["model-author-", "model-reviewer-", "effort-author-", "effort-reviewer-"]
+            ["model-author-", "model-reviewer-", "effort-author-", "effort-reviewer-", "test-failure"]
 
       - name: Red to hold merge, not a failure
         if: github.event_name == 'pull_request'
