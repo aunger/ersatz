@@ -12,7 +12,7 @@
         "source": "git-subdir",
         "url": "aunger/dot-and-tilde",
         "path": "plugins/orchestrate",
-        "sha": "61cf996c5d1880aed61365a04599e32843a946c4"
+        "sha": "0090e5bddd5287931628fc8f98e572e41371c96a"
       }
     },
     {
@@ -22,7 +22,7 @@
         "source": "git-subdir",
         "url": "aunger/dot-and-tilde",
         "path": "plugins/github-supplement",
-        "sha": "61cf996c5d1880aed61365a04599e32843a946c4"
+        "sha": "0090e5bddd5287931628fc8f98e572e41371c96a"
       }
     },
     {
@@ -32,7 +32,7 @@
         "source": "git-subdir",
         "url": "aunger/dot-and-tilde",
         "path": "plugins/bag-o-agents",
-        "sha": "61cf996c5d1880aed61365a04599e32843a946c4"
+        "sha": "0090e5bddd5287931628fc8f98e572e41371c96a"
       }
     },
     {
@@ -42,7 +42,7 @@
         "source": "git-subdir",
         "url": "aunger/dot-and-tilde",
         "path": "plugins/agent-citizenship",
-        "sha": "61cf996c5d1880aed61365a04599e32843a946c4"
+        "sha": "0090e5bddd5287931628fc8f98e572e41371c96a"
       }
     }
   ]
