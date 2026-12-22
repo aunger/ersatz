@@ -23,6 +23,22 @@ import unittest
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 
+PROTOCOL_LABELS = {
+    "orchestrate",
+    "orchestrating",
+    "verification needed",
+    "verified",
+    "changes requested",
+    "changes done",
+}
+BLOCKING_LABELS = {"orchestrating", "verification needed", "changes requested", "changes done"}
+PROTOCOL_SETS = [
+    {"orchestrate", "orchestrating"},
+    {"verification needed", "verified"},
+    {"changes requested", "changes done"},
+]
+PROTOCOL_PREFIXES = {"model-author-", "model-reviewer-", "effort-author-", "effort-reviewer-"}
+
 
 def read(name):
     with open(os.path.join(WORKFLOWS, name), encoding="utf-8") as handle:
@@ -117,6 +133,45 @@ steps:
         text = "with:\n  not-wanted: |\n    oops\n"
         with self.assertRaisesRegex(AssertionError, r"\Aw\.yml passes no wanted block\Z"):
             parse_table(text, "w.yml", "wanted")
+
+
+class SharedTablesTest(unittest.TestCase):
+    def test_exclusive_tables_are_the_merge_gates(self):
+        gate = "administrative-merge-holds.yml"
+        for name in ("propagate-issue-labels.yml", "reconcile-issue-labels.yml"):
+            with self.subTest(workflow=name):
+                self.assertEqual(
+                    label_sets(table(name, "exclusive-sets")),
+                    label_sets(table(gate, "exclusive-sets")),
+                )
+                self.assertEqual(
+                    lowered(table(name, "exclusive-prefixes")),
+                    lowered(table(gate, "exclusive-prefixes")),
+                )
+
+    def test_excluded_labels_agree(self):
+        self.assertEqual(
+            lowered(table("propagate-issue-labels.yml", "excluded-labels")),
+            lowered(table("reconcile-issue-labels.yml", "excluded-labels")),
+        )
+
+
+class ProtocolLabelsTest(unittest.TestCase):
+    def test_gate_blocks_on_the_protocols_labels(self):
+        gate = table("administrative-merge-holds.yml", "blocking-labels")
+        self.assertEqual(lowered(gate), BLOCKING_LABELS)
+
+    def test_protocol_pairs_are_separate_sets(self):
+        gate_sets = label_sets(table("administrative-merge-holds.yml", "exclusive-sets"))
+        for pair in PROTOCOL_SETS:
+            with self.subTest(pair=sorted(pair)):
+                self.assertIn(sorted(pair), gate_sets)
+        prefixes = lowered(table("administrative-merge-holds.yml", "exclusive-prefixes"))
+        self.assertLessEqual(PROTOCOL_PREFIXES, prefixes)
+
+    def test_protocol_labels_are_never_propagated(self):
+        excluded = lowered(table("propagate-issue-labels.yml", "excluded-labels"))
+        self.assertLessEqual(PROTOCOL_LABELS, excluded)
 
 
 class PinsTest(unittest.TestCase):
