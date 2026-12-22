@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""The label tables the workflows pass to vcs-automation's actions agree.
+
+Several of aunger/vcs-automation's label actions read the same table, and each
+workflow passes its own copy as a `with:` input (vcs-automation's README,
+"Label actions"). These tests fail when two copies differ, when the orchestrate
+label protocol's labels are not where vcs-automation's README section "The
+merge gate and orchestrate's labels" puts them, or when the vcs-automation pins
+differ. Adapted from aunger/dot-and-tilde's tests/test_workflow_tables.py;
+tests/test_orchestrate_config.py checks .claude/orchestrate.json.
+
+Standard library only: a table is read as the JSON of a `key: |` block scalar,
+the one form these workflows write their tables in, rather than by parsing the
+YAML. Only the block of the key a test asks for is parsed, so other block
+scalars, such as `run: |` steps, need not be JSON.
+"""
+
+import json
+import os
+import re
+import unittest
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
+
+
+def read(name):
+    with open(os.path.join(WORKFLOWS, name), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def table(name, key):
+    """Parse the `key: |` block scalar in workflow *name* as JSON."""
+    return parse_table(read(name), name, key)
+
+
+def parse_table(text, name, key):
+    """Parse the `key: |` block scalar in *text*, the workflow *name*, as JSON.
+
+    Only *key*'s block is parsed; a block scalar under any other key, such as
+    a `run: |` step, is skipped over.
+    """
+    lines = text.splitlines()
+    bodies = []
+    i = 0
+    while i < len(lines):
+        # A key may start a sequence entry (`- run: |`); its block is then
+        # indented past the key's column, which the `- ` counts toward.
+        match = re.fullmatch(r"( *(?:- +)*)([\w-]+): \|", lines[i])
+        i += 1
+        if not match:
+            continue
+        indent = len(match.group(1))
+        body = []
+        while i < len(lines) and (
+            not lines[i].strip() or len(lines[i]) - len(lines[i].lstrip(" ")) > indent
+        ):
+            body.append(lines[i])
+            i += 1
+        if match.group(2) == key:
+            bodies.append(body)
+    if not bodies:
+        raise AssertionError("%s passes no %s block" % (name, key))
+    if len(bodies) > 1:
+        raise AssertionError("%s passes %s twice" % (name, key))
+    try:
+        return json.loads("\n".join(bodies[0]))
+    except ValueError as error:
+        raise AssertionError("%s: %s is not JSON: %s" % (name, key, error)) from error
+
+
+def lowered(labels):
+    return {label.lower() for label in labels}
+
+
+def label_sets(sets):
+    return sorted(sorted(lowered(s)) for s in sets)
+
+
+class ParseTableTest(unittest.TestCase):
+    TEXT = """\
+steps:
+  - run: |
+      cat <<EOF
+      wanted: |
+        not JSON
+      EOF
+  - with:
+      wanted: |
+        {"a": [1, 2]}
+      other: |
+        also not JSON
+"""
+
+    def test_reads_only_the_key_asked_for(self):
+        self.assertEqual(parse_table(self.TEXT, "w.yml", "wanted"), {"a": [1, 2]})
+
+    def test_names_the_key_that_is_not_json(self):
+        with self.assertRaisesRegex(AssertionError, r"\Aw\.yml: other is not JSON"):
+            parse_table(self.TEXT, "w.yml", "other")
+
+    def test_a_missing_key_fails(self):
+        with self.assertRaisesRegex(AssertionError, r"\Aw\.yml passes no missing block\Z"):
+            parse_table(self.TEXT, "w.yml", "missing")
+
+    def test_a_repeated_key_fails(self):
+        text = self.TEXT + "  - with:\n      wanted: |\n        []\n"
+        with self.assertRaisesRegex(AssertionError, r"\Aw\.yml passes wanted twice\Z"):
+            parse_table(text, "w.yml", "wanted")
+
+    def test_a_key_inside_another_block_is_not_read(self):
+        text = "run: |\n  wanted: |\n    oops\n"
+        with self.assertRaisesRegex(AssertionError, r"\Aw\.yml passes no wanted block\Z"):
+            parse_table(text, "w.yml", "wanted")
+
+    def test_a_key_is_not_matched_as_a_suffix(self):
+        text = "with:\n  not-wanted: |\n    oops\n"
+        with self.assertRaisesRegex(AssertionError, r"\Aw\.yml passes no wanted block\Z"):
+            parse_table(text, "w.yml", "wanted")
+
+
+class PinsTest(unittest.TestCase):
+    def test_every_vcs_automation_action_is_pinned_to_one_release(self):
+        uses = re.compile(r"uses: aunger/vcs-automation/[\w-]+@(\S+)(.*)")
+        pins = set()
+        for name in sorted(os.listdir(WORKFLOWS)):
+            if not name.endswith(".yml"):
+                continue
+            for match in uses.finditer(read(name)):
+                with self.subTest(workflow=name, pin=match.group(0)):
+                    self.assertRegex(match.group(1), r"\A[0-9a-f]{40}\Z")
+                    self.assertRegex(match.group(2), r"\A # v\d+\.\d+\.\d+\Z")
+                pins.add((match.group(1), match.group(2)))
+        self.assertEqual(len(pins), 1, sorted(pins))
+
+
+
+if __name__ == "__main__":
+    unittest.main()

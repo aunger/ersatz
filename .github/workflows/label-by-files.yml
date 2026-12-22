@@ -1,0 +1,44 @@
+name: Label PR by changed files
+
+# Applies labels to a pull request by the files it changes, through
+# vcs-automation's label-by-files action. The `rules` input below is the
+# table; the action's action.yml gives the format.
+#
+# All three are every-file rules: a label is applied when every changed file
+# matches its globs, and never removed. Copied from aunger/dot-and-tilde's
+# table, less its "plugin: ..." rules: this repository holds one plugin, so
+# such a label would mark nearly every pull request.
+#
+# A separate workflow from label-by-title.yml because the two want different
+# triggers: this runs on every push to a pull request, and has nothing to do
+# on a title edit or an issue event.
+#
+# To check a rule change against merged pull requests, or to backfill one, run
+# label-by-files/audit_labels_by_files.py from a checkout of
+# aunger/vcs-automation with its requirements.txt installed, with `-n` to
+# report and `-f` to change, and `--workflow` pointing at this file.
+#
+# No checkout: the action runs its own copy of the script, at the commit the
+# `uses:` line pins.
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  label-by-files:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Apply labels matching the changed files
+        uses: aunger/vcs-automation/label-by-files@5dfcd55a34be17299c7fcadedd207191eb98132c # v1.4.0
+        with:
+          rules: |
+            {
+              "automated tests": {"mode": "every-file", "paths": ["**/test_?*.py", "**/test_?*.sh"]},
+              "ci": {"mode": "every-file", "paths": [".github/**", "tests/claude-code/**"]},
+              "documentation": {"mode": "every-file", "paths": ["**/README.md"]}
+            }

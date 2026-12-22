@@ -1,0 +1,61 @@
+name: Label issue/PR by title
+
+# Applies labels to an issue or pull request whose title matches each label's
+# regular expressions, through vcs-automation's label-by-title action. The
+# `rules` input below is the table: each label maps to regexes that count as
+# alternatives, matched case-insensitively; the action's action.yml gives the
+# format. Labels are only added, never removed.
+#
+# Copied from aunger/dot-and-tilde's table, less its "plugin: ..." rules,
+# which label-by-files.yml leaves out here too.
+#
+# Runs on "opened", or on "edited" when the title itself changed
+# (github.event.changes.title is present only then), so a body or base-branch
+# edit does not re-run it.
+#
+# To apply a rule change to existing issues and pull requests, run
+# label-by-title/backfill_labels_by_title.py from a checkout of
+# aunger/vcs-automation with its requirements.txt installed, with `-n` to
+# report and `-f` to add, and `--workflow` pointing at this file.
+#
+# No checkout: the action runs its own copy of the script, at the commit the
+# `uses:` line pins.
+
+on:
+  issues:
+    types: [opened, edited]
+  pull_request:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  label-by-title:
+    runs-on: ubuntu-latest
+    if: github.event.action == 'opened' || github.event.changes.title
+    steps:
+      - name: Apply labels matching the title
+        uses: aunger/vcs-automation/label-by-title@5dfcd55a34be17299c7fcadedd207191eb98132c # v1.4.0
+        with:
+          rules: |
+            {
+              "automated tests": [
+                "(?<![\\w-])test\\w*",
+                "(\\b|_)unittest\\w*"
+              ],
+              "ci": [
+                "(\\b|_)ci(\\b|_)",
+                "(\\b|_)workflows?(\\b|_)",
+                "(\\b|_)github[\\W_]*actions?(\\b|_)",
+                "(\\b|_)codeql(\\b|_)",
+                "(\\b|_)dependabot(\\b|_)",
+                "(\\b|_)vcs-automation(\\b|_)"
+              ],
+              "documentation": [
+                "(\\b|_)readme(\\b|_)",
+                "(\\b|_)document\\w*",
+                "(\\b|_)docs?(\\b|_)"
+              ]
+            }
