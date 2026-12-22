@@ -155,6 +155,15 @@ class SharedTablesTest(unittest.TestCase):
             lowered(table("reconcile-issue-labels.yml", "excluded-labels")),
         )
 
+    def test_snooze_ladder_is_shared_and_exclusive(self):
+        snooze = table("snooze-issues.yml", "snooze-labels")
+        wake = table("wake-snoozed-issues.yml", "snooze-labels")
+        self.assertEqual(
+            {k.lower(): v for k, v in snooze.items()}, {k.lower(): v for k, v in wake.items()}
+        )
+        gate_sets = label_sets(table("administrative-merge-holds.yml", "exclusive-sets"))
+        self.assertIn(sorted(lowered(snooze)), gate_sets)
+
 
 class ProtocolLabelsTest(unittest.TestCase):
     def test_gate_blocks_on_the_protocols_labels(self):
@@ -172,6 +181,11 @@ class ProtocolLabelsTest(unittest.TestCase):
     def test_protocol_labels_are_never_propagated(self):
         excluded = lowered(table("propagate-issue-labels.yml", "excluded-labels"))
         self.assertLessEqual(PROTOCOL_LABELS, excluded)
+
+    def test_waking_removes_the_protocol_labels(self):
+        self.assertEqual(
+            lowered(table("wake-snoozed-issues.yml", "remove-on-wake")), PROTOCOL_LABELS
+        )
 
 
 class PinsTest(unittest.TestCase):

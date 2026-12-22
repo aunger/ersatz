@@ -26,7 +26,8 @@ name: Administrative merge holds
 # separate sets: they track different things (the before-merging items, and
 # the Author and Reviewer round), and one set would let `verified` remove
 # `changes requested` and open the gate.
-# The last set keeps an issue or pull request to one priority label, P1 to P4.
+# The p1 to p4 set keeps an issue or pull request to one priority label, and
+# the snooze set keeps an issue on one rung of snooze-issues.yml's ladder.
 #
 # The tables are shared: propagate-issue-labels.yml and
 # reconcile-issue-labels.yml take the same sets and prefixes, and
@@ -65,7 +66,8 @@ jobs:
               ["verification needed", "verified"],
               ["changes requested", "changes done"],
               ["orchestrate", "orchestrating"],
-              ["p1", "p2", "p3", "p4"]
+              ["p1", "p2", "p3", "p4"],
+              ["snooze 3 days", "snooze 7 days", "snooze 14 days", "snooze 30 days", "snooze 90 days", "snooze 180 days"]
             ]
           exclusive-prefixes: |
             ["model-author-", "model-reviewer-", "effort-author-", "effort-reviewer-"]
