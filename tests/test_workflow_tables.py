@@ -3,11 +3,13 @@
 
 Several of aunger/vcs-automation's label actions read the same table, and each
 workflow passes its own copy as a `with:` input (vcs-automation's README,
-"Label actions"). These tests fail when two copies differ, when the orchestrate
-label protocol's labels are not where vcs-automation's README section "The
-merge gate and orchestrate's labels" puts them, or when the vcs-automation pins
-differ. Adapted from aunger/dot-and-tilde's tests/test_workflow_tables.py;
-tests/test_orchestrate_config.py checks .claude/orchestrate.json.
+"Label actions"), but for snooze-issues.yml, which takes the defaults of
+vcs-automation's reusable workflow. These tests fail when two copies differ,
+when the orchestrate label protocol's labels are not where vcs-automation's
+README section "The merge gate and orchestrate's labels" puts them, or when the
+vcs-automation pins differ. Adapted from aunger/dot-and-tilde's
+tests/test_workflow_tables.py; tests/test_orchestrate_config.py checks
+.claude/orchestrate.json.
 
 Standard library only: a table is read as the JSON of a `key: |` block scalar,
 the one form these workflows write their tables in, rather than by parsing the
@@ -38,6 +40,18 @@ PROTOCOL_SETS = [
     {"changes requested", "changes done"},
 ]
 PROTOCOL_PREFIXES = {"model-author-", "model-reviewer-", "effort-author-", "effort-reviewer-"}
+# The default snooze ladder of vcs-automation's reusable snooze workflow, which
+# snooze-issues.yml calls without overriding it. It is not in this repository's
+# files, so this copy is what the merge gate's sets are checked against; a
+# vcs-automation release that changes it says so.
+SNOOZE_LADDER = {
+    "snooze 3 days",
+    "snooze 7 days",
+    "snooze 14 days",
+    "snooze 30 days",
+    "snooze 90 days",
+    "snooze 180 days",
+}
 
 
 def read(name):
@@ -137,32 +151,22 @@ steps:
 
 class SharedTablesTest(unittest.TestCase):
     def test_exclusive_tables_are_the_merge_gates(self):
-        gate = "administrative-merge-holds.yml"
-        for name in ("propagate-issue-labels.yml", "reconcile-issue-labels.yml"):
-            with self.subTest(workflow=name):
-                self.assertEqual(
-                    label_sets(table(name, "exclusive-sets")),
-                    label_sets(table(gate, "exclusive-sets")),
-                )
-                self.assertEqual(
-                    lowered(table(name, "exclusive-prefixes")),
-                    lowered(table(gate, "exclusive-prefixes")),
-                )
-
-    def test_excluded_labels_agree(self):
+        name, gate = "propagate-issue-labels.yml", "administrative-merge-holds.yml"
         self.assertEqual(
-            lowered(table("propagate-issue-labels.yml", "excluded-labels")),
-            lowered(table("reconcile-issue-labels.yml", "excluded-labels")),
+            label_sets(table(name, "exclusive-sets")),
+            label_sets(table(gate, "exclusive-sets")),
+        )
+        self.assertEqual(
+            lowered(table(name, "exclusive-prefixes")),
+            lowered(table(gate, "exclusive-prefixes")),
         )
 
-    def test_snooze_ladder_is_shared_and_exclusive(self):
-        snooze = table("snooze-issues.yml", "snooze-labels")
-        wake = table("wake-snoozed-issues.yml", "snooze-labels")
-        self.assertEqual(
-            {k.lower(): v for k, v in snooze.items()}, {k.lower(): v for k, v in wake.items()}
+    def test_snooze_ladder_is_the_shared_default_and_exclusive(self):
+        self.assertNotRegex(
+            read("snooze-issues.yml"), r"(?m)^ *with:", "it overrides a shared table"
         )
         gate_sets = label_sets(table("administrative-merge-holds.yml", "exclusive-sets"))
-        self.assertIn(sorted(lowered(snooze)), gate_sets)
+        self.assertIn(sorted(SNOOZE_LADDER), gate_sets)
 
 
 class ProtocolLabelsTest(unittest.TestCase):
@@ -182,15 +186,10 @@ class ProtocolLabelsTest(unittest.TestCase):
         excluded = lowered(table("propagate-issue-labels.yml", "excluded-labels"))
         self.assertLessEqual(PROTOCOL_LABELS, excluded)
 
-    def test_waking_removes_the_protocol_labels(self):
-        self.assertEqual(
-            lowered(table("wake-snoozed-issues.yml", "remove-on-wake")), PROTOCOL_LABELS
-        )
-
 
 class PinsTest(unittest.TestCase):
-    def test_every_vcs_automation_action_is_pinned_to_one_release(self):
-        uses = re.compile(r"uses: aunger/vcs-automation/[\w-]+@(\S+)(.*)")
+    def test_every_vcs_automation_use_is_pinned_to_one_release(self):
+        uses = re.compile(r"uses: aunger/vcs-automation/[\w./-]+@(\S+)(.*)")
         pins = set()
         for name in sorted(os.listdir(WORKFLOWS)):
             if not name.endswith(".yml"):
@@ -201,7 +200,6 @@ class PinsTest(unittest.TestCase):
                     self.assertRegex(match.group(2), r"\A # v\d+\.\d+\.\d+\Z")
                 pins.add((match.group(1), match.group(2)))
         self.assertEqual(len(pins), 1, sorted(pins))
-
 
 
 if __name__ == "__main__":
