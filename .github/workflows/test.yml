@@ -52,7 +52,7 @@ jobs:
           echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Run the shell and Python tests
         # Pinned to the commit of an aunger/vcs-automation release tag.
-        uses: aunger/vcs-automation/run-python-tests@5dfcd55a34be17299c7fcadedd207191eb98132c # v1.4.0
+        uses: aunger/vcs-automation/run-python-tests@9dd3c7433d39d6246061035745a47e4706f4ac0b # v1.6.0
         with:
           paths: |
             plugins
@@ -68,4 +68,4 @@ jobs:
       - name: Check the workflows' checkouts
         # Fails when a job a pull request can trigger, holding a write scope,
         # checks out pull request code.
-        uses: aunger/vcs-automation/privileged-checkout-guard@5dfcd55a34be17299c7fcadedd207191eb98132c # v1.4.0
+        uses: aunger/vcs-automation/privileged-checkout-guard@9dd3c7433d39d6246061035745a47e4706f4ac0b # v1.6.0
