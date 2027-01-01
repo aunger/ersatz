@@ -1,7 +1,8 @@
 # ersatz
 
 Lightly modified versions of tools built into the Claude Code harness.
-[PROVENANCE.md](PROVENANCE.md) says where each came from and how it differs from the built-in.
+Each skill is the [`extract`](../extract/README.md) plugin's close copy of a built-in with one patch from [`tweaks/`](tweaks) applied.
+[PROVENANCE.md](PROVENANCE.md) lists what each patch changes.
 
 Install it with `/plugin install ersatz --marketplace aunger/ersatz`.
 
