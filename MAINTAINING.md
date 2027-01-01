@@ -10,7 +10,7 @@ Each dated claim says when it was last checked, so a reader can tell what to che
 Claude Code binary        the harness: it assembles each built-in skill's text at run time
    |  tools/capture       run the built-in against a stub API and keep what it sends
    v
-plugins/extract           close copies: the captured text, the least glue a plugin needs,
+plugins/extracts          close copies: the captured text, the least glue a plugin needs,
    |                      and tests that hold the text to the captures' hashes
    |  tools/derive.py     apply plugins/ersatz/tweaks/<skill>.patch
    v
@@ -20,13 +20,13 @@ plugins/ersatz            the copies with the owner's changes, such as a simplif
 
 Three rules keep the flow one-way:
 
-- **`extract` changes only to follow the harness.**
-  Its text is cut from captures, never written here, and each thing a plugin cannot do as the harness does is listed under "Modifications" in [its PROVENANCE.md](plugins/extract/PROVENANCE.md).
+- **`extracts` changes only to follow the harness.**
+  Its text is cut from captures, never written here, and each thing a plugin cannot do as the harness does is listed under "Modifications" in [its PROVENANCE.md](plugins/extracts/PROVENANCE.md).
 - **`ersatz` changes only through a patch.**
-  A skill in `plugins/ersatz/skills` is the `extract` skill of the same name with one patch applied, and [`tests/test_tweaks.py`](plugins/ersatz/tests/test_tweaks.py) fails when it is not.
+  A skill in `plugins/ersatz/skills` is the `extracts` skill of the same name with one patch applied, and [`tests/test_tweaks.py`](plugins/ersatz/tests/test_tweaks.py) fails when it is not.
   [Its PROVENANCE.md](plugins/ersatz/PROVENANCE.md) says in words what each patch changes.
-- **A preference goes in `ersatz`, a correction in `extract`.**
-  If `extract` differs from the built-in and PROVENANCE.md does not say why, that is a bug in `extract`.
+- **A preference goes in `ersatz`, a correction in `extracts`.**
+  If `extracts` differs from the built-in and PROVENANCE.md does not say why, that is a bug in `extracts`.
 
 ## Where the text can be found
 
@@ -86,7 +86,7 @@ The next section says how.
 Do this before each re-baseline, and write what changed into this section with the new date.
 
 1. Read the official changelog from the last baseline's version to the new one, and list every entry that names a built-in this repository copies, or one worth copying.
-2. Check that a capture still works at all: `capture.py` on `/simplify` should print the text in `plugins/extract/skills/simplify/SKILL.md`.
+2. Check that a capture still works at all: `capture.py` on `/simplify` should print the text in `plugins/extracts/skills/simplify/SKILL.md`.
    If it does not, the harness's way of talking to the API has changed, and that is the first thing to fix.
 3. For each source in the tables above, note its newest version and date, and whether its method still works.
    Search for new ones: collections of Claude Code prompts, tools that unpack the binary, and any new leak.
@@ -127,7 +127,7 @@ What it cannot do:
   On 2.1.340 a pseudo-terminal driver captured those; on 2.1.358 it could not start a second review, and was not kept.
 - **A real pull request.** The scratch repository has no GitHub or GitLab behind it; the text for a pull request target is captured, and whatever the harness would fetch is not.
 
-## Re-baselining `extract`
+## Re-baselining `extracts`
 
 This is the procedure that took `code-review` from 2.1.340 to 2.1.358 on 2027-01-01.
 `simplify` needed only a comparison: 2.1.358 sends the two texts that 2.1.340 did.
@@ -148,7 +148,7 @@ This is the procedure that took `code-review` from 2.1.340 to 2.1.358 on 2027-01
    In this round, what one sentence said depended on the model, two options, `--fix`, `--comment` and whether a target was given, and runs that varied one input at a time had missed most of that.
 6. **Fit the copy to the captures.**
    For a skill with one or two texts, replace the files.
-   For `code-review`, cut the new text into [`parts/`](plugins/extract/skills/code-review/parts/), teach [`render.py`](plugins/extract/skills/code-review/render.py) the rule, and run `cases.py compare` until every captured case is reproduced.
+   For `code-review`, cut the new text into [`parts/`](plugins/extracts/skills/code-review/parts/), teach [`render.py`](plugins/extracts/skills/code-review/render.py) the rule, and run `cases.py compare` until every captured case is reproduced.
    `compare` groups the differences, most common first, so each fix clears a group.
    Copy text out of the captures; do not retype it.
 7. **Look outside the prompt.**
@@ -162,28 +162,28 @@ This is the procedure that took `code-review` from 2.1.340 to 2.1.358 on 2027-01
 
 ```bash
 python3 tools/capture/cases.py capture --claude "$claude" --skill code-review new-cases.json > corpus.json
-python3 tools/capture/cases.py compare plugins/extract/skills/code-review/render.py corpus.json
-python3 tools/capture/cases.py record corpus.json > plugins/extract/tests/code_review_cases.json
+python3 tools/capture/cases.py compare plugins/extracts/skills/code-review/render.py corpus.json
+python3 tools/capture/cases.py record corpus.json > plugins/extracts/tests/code_review_cases.json
 ```
 
 ## Carrying a change into `ersatz`
 
 [`tools/derive.py`](tools/derive.py) keeps the two plugins in step.
 
-- **After `extract` changes:** `python3 tools/derive.py apply` rewrites each `ersatz` skill from `extract`'s and its patch.
+- **After `extracts` changes:** `python3 tools/derive.py apply` rewrites each `ersatz` skill from `extracts`' and its patch.
   If a patch no longer applies, the built-in changed the very lines the patch touches.
   Read the new text, decide whether the tweak still makes sense, edit the `ersatz` skill by hand, then `record`.
 - **After editing an `ersatz` skill by hand:** `python3 tools/derive.py record` rewrites the patches.
   Say what changed in `ersatz`'s PROVENANCE.md.
-- **To give `ersatz` a tweaked copy of another `extract` skill:** copy the skill's directory into `plugins/ersatz/skills`, edit it, and `record`.
+- **To give `ersatz` a tweaked copy of another `extracts` skill:** copy the skill's directory into `plugins/ersatz/skills`, edit it, and `record`.
 - **`python3 tools/derive.py check`** is what the test runs.
 
 A patch that applies cleanly can still be wrong: `apply` keeps the tweak's lines and takes everything else from the new text.
 After `apply`, read the `ersatz` skill through and ask whether each tweak still fits what surrounds it.
 
 `ersatz` has no `code-review`.
-Its copy never differed from the built-in's, so it moved to `extract` when that plugin was made.
-[aunger/dot-and-tilde](https://github.com/aunger/dot-and-tilde) pins `ersatz` at a commit from before the move (its `.claude/ersatz-pinned`), so `/ersatz:code-review` goes away there when that pin moves, unless it pins `extract` too.
+Its copy never differed from the built-in's, so it moved to `extracts` when that plugin was made.
+[aunger/dot-and-tilde](https://github.com/aunger/dot-and-tilde) pins `ersatz` at a commit from before the move (its `.claude/ersatz-pinned`), so `/ersatz:code-review` goes away there when that pin moves, unless it pins `extracts` too.
 
 ## Copying another built-in
 
@@ -191,8 +191,8 @@ Its copy never differed from the built-in's, so it moved to `extract` when that 
 For a new one:
 
 1. Capture it with no arguments, then vary what the changelog, the docs and its description suggest, and the inputs in "What a capture can vary" above.
-2. If a handful of texts cover it, keep them as files, as [`simplify`](plugins/extract/skills/simplify/) does.
-   If the text is assembled from many inputs, keep parts and a renderer, as [`code-review`](plugins/extract/skills/code-review/) does.
+2. If a handful of texts cover it, keep them as files, as [`simplify`](plugins/extracts/skills/simplify/) does.
+   If the text is assembled from many inputs, keep parts and a renderer, as [`code-review`](plugins/extracts/skills/code-review/) does.
 3. Add the glue a plugin needs below the captured text or in `SKILL.md`, and keep it short and apart from the text, so a reader can tell whose words are whose.
 4. Record cases, add a test that holds the skill to their hashes, and write its PROVENANCE.md section under the same headings as the others.
 5. Teach `cases.py` any new option a case needs.
@@ -200,8 +200,8 @@ For a new one:
 ## Watching for drift
 
 ```bash
-python3 tools/capture/cases.py drift --claude "$claude" --skill simplify plugins/extract/tests/simplify_cases.json
-python3 tools/capture/cases.py drift --claude "$claude" --skill code-review --out changed plugins/extract/tests/code_review_cases.json
+python3 tools/capture/cases.py drift --claude "$claude" --skill simplify plugins/extracts/tests/simplify_cases.json
+python3 tools/capture/cases.py drift --claude "$claude" --skill code-review --out changed plugins/extracts/tests/code_review_cases.json
 ```
 
 Each prints the cases whose text no longer has the recorded hash, then a count, and exits 1 if any changed.
@@ -213,7 +213,7 @@ Until one is, the copies can fall behind without any test failing, since the tes
 
 ## Known gaps
 
-Each is described where it belongs, under "Not captured, or not reproduced" in [`extract`'s PROVENANCE.md](plugins/extract/PROVENANCE.md).
+Each is described where it belongs, under "Not captured, or not reproduced" in [`extracts`' PROVENANCE.md](plugins/extracts/PROVENANCE.md).
 In short, as of 2.1.358:
 
 - `/code-review --stack`, and the automatic handling of Graphite and git-town stacks, which the harness works out before the review starts.
@@ -245,7 +245,7 @@ From the commits, pull requests and issues listed under History.
   The npm package reserves all rights, so the plugins' manifests offer no license for it ([`1047f67`](https://github.com/aunger/dot-and-tilde/commit/1047f67)).
 - **The built-ins contradict each other.**
   The built-in `/simplify` runs `git diff @{upstream}...HEAD`, which the built-in `/code-review` says must never be written because it needs permission ([`240beed`](https://github.com/aunger/dot-and-tilde/commit/240beed)).
-  `extract` keeps the contradiction, and `ersatz` fixes it.
+  `extracts` keeps the contradiction, and `ersatz` fixes it.
 - **Tests that make commits must not read the developer's git settings.**
   Commit signing or hooks there made 12 tests fail ([`c43cf1d`](https://github.com/aunger/dot-and-tilde/commit/c43cf1d)); the tests and the capture tools now set their own.
 - **Options nothing passes are dead weight.**
@@ -267,7 +267,7 @@ From the commits, pull requests and issues listed under History.
 | 2026-12-20 | CI arrives, with a pinned Claude Code for validation, then the cloud-session plugins and the orchestrate settings. | [#1](https://github.com/aunger/ersatz/pull/1), [#2](https://github.com/aunger/ersatz/pull/2) |
 | 2026-12-20 to 29 | Dependabot moves the Claude Code pin from 2.1.346 to 2.1.358 in three steps. The copies stay at 2.1.340. | [#3](https://github.com/aunger/ersatz/pull/3), [#6](https://github.com/aunger/ersatz/pull/6), [#8](https://github.com/aunger/ersatz/pull/8) |
 | 2027-01-01 | A suggestion to review with the built-in `/code-review` sets the copy aside as out of date. | [aunger/dot-and-tilde#151](https://github.com/aunger/dot-and-tilde/issues/151) |
-| 2027-01-01 | The capture tools are written down, `extract` is split from `ersatz`, `code-review` is brought to 2.1.358, `ersatz` is derived by patch, and this document starts. | The commits that add this file |
+| 2027-01-01 | The capture tools are written down, `extracts` is split from `ersatz`, `code-review` is brought to 2.1.358, `ersatz` is derived by patch, and this document starts. | The commits that add this file |
 
 The rest of this repository's pull requests and its one issue ([#4](https://github.com/aunger/ersatz/pull/4), [#5](https://github.com/aunger/ersatz/pull/5), [#7](https://github.com/aunger/ersatz/pull/7), [#9](https://github.com/aunger/ersatz/issues/9), [#10](https://github.com/aunger/ersatz/pull/10), [#11](https://github.com/aunger/ersatz/pull/11)) are about CI, labels and the plugins' pin, not about the copies.
 

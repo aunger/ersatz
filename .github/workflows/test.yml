@@ -30,7 +30,7 @@ jobs:
         run: |
           set -e
           claude plugin validate .
-          claude plugin validate plugins/extract
+          claude plugin validate plugins/extracts
           claude plugin validate plugins/ersatz
 
   tests:

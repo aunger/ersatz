@@ -1,6 +1,6 @@
 {
-  "name": "extract",
-  "displayName": "Extract (Claude Code's inbuilt tools, copied closely)",
+  "name": "extracts",
+  "displayName": "Extracts (Claude Code's inbuilt tools, copied closely)",
   "description": "Close copies of tools built into the Claude Code harness.",
   "author": {
     "name": "aunger"

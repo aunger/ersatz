@@ -1,7 +1,7 @@
 # ersatz
 
 Lightly modified versions of tools built into the Claude Code harness.
-Each skill is the [`extract`](../extract/README.md) plugin's close copy of a built-in with one patch from [`tweaks/`](tweaks) applied.
+Each skill is the [`extracts`](../extracts/README.md) plugin's close copy of a built-in with one patch from [`tweaks/`](tweaks) applied.
 [PROVENANCE.md](PROVENANCE.md) lists what each patch changes.
 
 Install it with `/plugin install ersatz --marketplace aunger/ersatz`.
@@ -10,4 +10,4 @@ Install it with `/plugin install ersatz --marketplace aunger/ersatz`.
 | --- | --- |
 | [`simplify`](skills/simplify/SKILL.md) | Reviewing changed code for reuse, simplification, efficiency and altitude cleanups. Reports findings unless passed `--fix`. |
 
-`code-review` moved to the [`extract`](../extract/README.md) plugin, which holds close copies of the built-ins: this plugin never changed what it did.
+`code-review` moved to the [`extracts`](../extracts/README.md) plugin, which holds close copies of the built-ins: this plugin never changed what it did.

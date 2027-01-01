@@ -1,9 +1,9 @@
-# extract
+# extracts
 
 Close copies of tools built into the Claude Code harness.
 [PROVENANCE.md](PROVENANCE.md) says where each came from and how it differs from the built-in.
 
-Install it with `/plugin install extract --marketplace aunger/ersatz`.
+Install it with `/plugin install extracts --marketplace aunger/ersatz`.
 
 | Skill | Use it when |
 | --- | --- |

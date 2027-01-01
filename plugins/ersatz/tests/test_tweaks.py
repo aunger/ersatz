@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Each ersatz skill is an extract skill with a recorded patch applied.
+"""Each ersatz skill is an extracts skill with a recorded patch applied.
 
-plugins/ersatz/tweaks/<skill>.patch is what ersatz changes in extract's skill
+plugins/ersatz/tweaks/<skill>.patch is what ersatz changes in extracts' skill
 of the same name, and tools/derive.py applies and records the patches. The
 first tests hold the checked-in files to that; the rest cover derive.py on
 scratch plugins.
@@ -43,14 +43,14 @@ class ScratchPlugins(unittest.TestCase):
         self._dir = tempfile.TemporaryDirectory()
         self.addCleanup(self._dir.cleanup)
         paths = {name: os.path.join(self._dir.name, name.lower())
-                 for name in ("EXTRACT", "ERSATZ", "TWEAKS")}
+                 for name in ("EXTRACTS", "ERSATZ", "TWEAKS")}
         for name, path in paths.items():
             os.mkdir(path)
             patcher = mock.patch.object(derive, name, path)
             patcher.start()
             self.addCleanup(patcher.stop)
-        self.write(derive.EXTRACT, "s/SKILL.md", LINES)
-        self.write(derive.EXTRACT, "s/other.md", "other\n")
+        self.write(derive.EXTRACTS, "s/SKILL.md", LINES)
+        self.write(derive.EXTRACTS, "s/other.md", "other\n")
         self.write(derive.ERSATZ, "s/SKILL.md", LINES.replace("l6\n", "six\n"))
         self.write(derive.ERSATZ, "s/new/added.md", "added\n")
 
@@ -76,23 +76,23 @@ class ScratchPlugins(unittest.TestCase):
         derive.record("s")
         self.write(derive.ERSATZ, "s/SKILL.md", LINES.replace("l6\n", "six\n").replace("l7\n", "seven\n"))
         self.assertEqual(derive.check("s"),
-                         "the patch applied to extract's skill does not give ersatz's skill")
+                         "the patch applied to extracts' skill does not give ersatz's skill")
 
     def test_apply_carries_the_patch_onto_a_changed_extract_skill(self):
         derive.record("s")
-        self.write(derive.EXTRACT, "s/SKILL.md", LINES.replace("l11\n", "l11\nnew in extract\n"))
+        self.write(derive.EXTRACTS, "s/SKILL.md", LINES.replace("l11\n", "l11\nnew in extracts\n"))
         self.assertIsNotNone(derive.check("s"))
         derive.apply("s")
         self.assertEqual(self.read(derive.ERSATZ, "s/SKILL.md"),
-                         LINES.replace("l6\n", "six\n").replace("l11\n", "l11\nnew in extract\n"))
+                         LINES.replace("l6\n", "six\n").replace("l11\n", "l11\nnew in extracts\n"))
         self.assertIsNone(derive.check("s"))
         self.assertFalse(os.path.exists(os.path.join(derive.ERSATZ, "s", "other.md")))
         self.assertEqual(self.read(derive.ERSATZ, "s/new/added.md"), "added\n")
 
     def test_a_patch_that_no_longer_applies_is_reported(self):
         derive.record("s")
-        self.write(derive.EXTRACT, "s/SKILL.md", LINES.replace("l6\n", "changed in extract\n"))
-        self.assertIn("the patch does not apply to extract's skill", derive.check("s"))
+        self.write(derive.EXTRACTS, "s/SKILL.md", LINES.replace("l6\n", "changed in extracts\n"))
+        self.assertIn("the patch does not apply to extracts' skill", derive.check("s"))
         with self.assertRaises(RuntimeError):
             derive.apply("s")
         self.assertEqual(self.read(derive.ERSATZ, "s/SKILL.md"), LINES.replace("l6\n", "six\n"))
@@ -100,7 +100,7 @@ class ScratchPlugins(unittest.TestCase):
     def test_a_skill_without_a_counterpart_is_reported(self):
         self.write(derive.ERSATZ, "lonely/SKILL.md", "x\n")
         self.assertEqual(derive.skills(), ["lonely", "s"])
-        self.assertEqual(derive.check("lonely"), "extract has no skill of that name")
+        self.assertEqual(derive.check("lonely"), "extracts has no skill of that name")
 
 
 if __name__ == "__main__":

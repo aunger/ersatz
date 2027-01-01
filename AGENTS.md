@@ -1,9 +1,9 @@
 # Instructions for agents
 
-- This repository holds two plugins, each with its tests in its own `tests` directory: `extract` under `plugins/extract`, close copies of Claude Code's built-in tools, and `ersatz` under `plugins/ersatz`, lightly modified ones.
+- This repository holds two plugins, each with its tests in its own `tests` directory: `extracts` under `plugins/extracts`, close copies of Claude Code's built-in tools, and `ersatz` under `plugins/ersatz`, lightly modified ones.
   Each plugin's PROVENANCE.md says where its skills came from.
-  The built-in text the skills copy is captured from a Claude Code binary, not written here: change `extract`'s copied text only to match a new capture, or note the change in PROVENANCE.md's "Modifications".
-  Each `ersatz` skill is the `extract` skill of the same name with `plugins/ersatz/tweaks/<skill>.patch` applied: after editing either, run `tools/derive.py` as MAINTAINING.md says.
+  The built-in text the skills copy is captured from a Claude Code binary, not written here: change `extracts`' copied text only to match a new capture, or note the change in PROVENANCE.md's "Modifications".
+  Each `ersatz` skill is the `extracts` skill of the same name with `plugins/ersatz/tweaks/<skill>.patch` applied: after editing either, run `tools/derive.py` as MAINTAINING.md says.
 - [MAINTAINING.md](MAINTAINING.md) says how a built-in's text is captured, how the copies are brought to a newer Claude Code, and what was learned doing it.
   Update it in the same change when a step it describes goes differently.
 - The development cycle for an issue or PR is the `orchestrate` plugin from [aunger/dot-and-tilde](https://github.com/aunger/dot-and-tilde), which the user starts with `/orchestrate <issue-number>`.

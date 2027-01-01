@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Keep ersatz's skills in step with the extract skills they change.
+"""Keep ersatz's skills in step with the extracts skills they change.
 
-Each skill of plugins/ersatz is the extract skill of the same name with a
+Each skill of plugins/ersatz is the extracts skill of the same name with a
 patch applied: plugins/ersatz/tweaks/<skill>.patch. The patch is the record of
 what ersatz changes, and the skill's directory is what it comes to.
 
-    derive.py check     Fail unless each patch, applied to extract's skill,
+    derive.py check     Fail unless each patch, applied to extracts' skill,
                         gives ersatz's skill as it is checked in.
-    derive.py apply     Rewrite ersatz's skills from extract's and the
-                        patches: after extract's text has changed.
+    derive.py apply     Rewrite ersatz's skills from extracts' and the
+                        patches: after extracts' text has changed.
     derive.py record    Rewrite the patches from the two plugins' skills:
                         after editing an ersatz skill by hand.
 
 A patch that no longer applies stops `apply` with git's message. Apply it by
-hand to a copy of extract's skill, fix the result in plugins/ersatz/skills,
+hand to a copy of extracts' skill, fix the result in plugins/ersatz/skills,
 and `record`. MAINTAINING.md at the repository's root says where this fits.
 """
 
@@ -25,7 +25,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXTRACT = os.path.join(ROOT, "plugins", "extract", "skills")
+EXTRACTS = os.path.join(ROOT, "plugins", "extracts", "skills")
 ERSATZ = os.path.join(ROOT, "plugins", "ersatz", "skills")
 TWEAKS = os.path.join(ROOT, "plugins", "ersatz", "tweaks")
 IGNORED = shutil.ignore_patterns("__pycache__")
@@ -51,16 +51,16 @@ def patch_path(skill):
 
 
 def staged(work, skill):
-    """Put extract's skill in a scratch repository's index; return its directory there."""
+    """Put extracts' skill in a scratch repository's index; return its directory there."""
     git(work, "init", "-q")
     target = os.path.join(work, "skill")
-    shutil.copytree(os.path.join(EXTRACT, skill), target, ignore=IGNORED)
+    shutil.copytree(os.path.join(EXTRACTS, skill), target, ignore=IGNORED)
     git(work, "add", "-A")
     return target
 
 
 def derived(work, skill):
-    """Apply the skill's patch to extract's skill; return the resulting directory."""
+    """Apply the skill's patch to extracts' skill; return the resulting directory."""
     target = staged(work, skill)
     git(work, "apply", patch_path(skill))
     return target
@@ -78,8 +78,8 @@ def same(a, b):
 
 def check(skill):
     """Return what is wrong with the skill's patch, or None."""
-    if not os.path.isdir(os.path.join(EXTRACT, skill)):
-        return "extract has no skill of that name"
+    if not os.path.isdir(os.path.join(EXTRACTS, skill)):
+        return "extracts has no skill of that name"
     if not os.path.isfile(patch_path(skill)):
         return "plugins/ersatz/tweaks/%s.patch is missing" % skill
     if not os.path.isdir(os.path.join(ERSATZ, skill)):
@@ -88,9 +88,9 @@ def check(skill):
         try:
             result = derived(work, skill)
         except RuntimeError as error:
-            return "the patch does not apply to extract's skill: %s" % error
+            return "the patch does not apply to extracts' skill: %s" % error
         if not same(result, os.path.join(ERSATZ, skill)):
-            return "the patch applied to extract's skill does not give ersatz's skill"
+            return "the patch applied to extracts' skill does not give ersatz's skill"
     return None
 
 
@@ -102,7 +102,7 @@ def apply(skill):
 
 
 def patch_text(skill):
-    """The patch that turns extract's skill into ersatz's skill as it is checked in."""
+    """The patch that turns extracts' skill into ersatz's skill as it is checked in."""
     with tempfile.TemporaryDirectory() as work:
         target = staged(work, skill)
         shutil.rmtree(target)

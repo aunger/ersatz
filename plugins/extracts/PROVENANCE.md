@@ -37,7 +37,7 @@ The `description` in the frontmatter is the built-in's, as the skill listing in 
 ### Modifications
 
 - **Who chooses the text.** Claude Code chooses between the two texts, and adds the first line, before the skill starts. A plugin skill is fixed text, so `SKILL.md` ends with a few lines, below the line and not Claude Code's, that tell an agent without the Agent tool to follow `single-agent.md` instead, and give the arguments.
-- **The skill's name.** The text's first line names the command `/simplify`; the plugin's is `/extract:simplify`.
+- **The skill's name.** The text's first line names the command `/simplify`; the plugin's is `/extracts:simplify`.
 
 ## `code-review`
 

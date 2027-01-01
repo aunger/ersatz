@@ -4,8 +4,8 @@
   "owner": { "name": "aunger" },
   "plugins": [
     {
-      "name": "extract",
-      "source": "./plugins/extract",
+      "name": "extracts",
+      "source": "./plugins/extracts",
       "description": "Close copies of tools built into the Claude Code harness."
     },
     {
