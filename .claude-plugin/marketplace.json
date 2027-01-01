@@ -1,8 +1,13 @@
 {
   "name": "ersatz",
-  "description": "Lightly modified copies of tools built into Claude Code.",
+  "description": "Copies of tools built into Claude Code: close ones, and lightly modified ones.",
   "owner": { "name": "aunger" },
   "plugins": [
+    {
+      "name": "extract",
+      "source": "./plugins/extract",
+      "description": "Close copies of tools built into the Claude Code harness."
+    },
     {
       "name": "ersatz",
       "source": "./plugins/ersatz",

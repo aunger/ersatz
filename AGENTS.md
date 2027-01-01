@@ -1,6 +1,7 @@
 # Instructions for agents
 
-- This repository holds the `ersatz` plugin under `plugins/ersatz`, with its tests in `plugins/ersatz/tests`; [PROVENANCE.md](plugins/ersatz/PROVENANCE.md) says where each skill came from.
+- This repository holds two plugins, each with its tests in its own `tests` directory: `extract` under `plugins/extract`, close copies of Claude Code's built-in tools, and `ersatz` under `plugins/ersatz`, lightly modified ones.
+  Each plugin's PROVENANCE.md says where its skills came from.
   The built-in text the skills copy is captured from a Claude Code binary, not written here: change `parts/` only to match a new capture, or note the change in PROVENANCE.md's "Modifications".
 - The development cycle for an issue or PR is the `orchestrate` plugin from [aunger/dot-and-tilde](https://github.com/aunger/dot-and-tilde), which the user starts with `/orchestrate <issue-number>`.
   Its settings for this repository are in `.claude/orchestrate.json`.

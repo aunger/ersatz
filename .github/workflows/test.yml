@@ -1,6 +1,6 @@
 name: Test
 
-# Validates the marketplace and the plugin's manifest, runs the plugin's tests
+# Validates the marketplace and the plugins' manifests, runs the plugins' tests
 # through aunger/vcs-automation's run-python-tests action, and checks the
 # workflows' checkouts with its privileged-checkout-guard. The README's Testing
 # section runs the same commands locally.
@@ -26,10 +26,11 @@ jobs:
         run: |
           npm ci
           echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
-      - name: Validate the marketplace and the plugin
+      - name: Validate the marketplace and the plugins
         run: |
           set -e
           claude plugin validate .
+          claude plugin validate plugins/extract
           claude plugin validate plugins/ersatz
 
   tests:
