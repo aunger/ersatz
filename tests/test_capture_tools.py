@@ -104,6 +104,15 @@ class ScratchRepository(unittest.TestCase):
         self.assertEqual(capture.git(repo, "remote", "get-url", "origin"), "https://gitlab.com/a/b.git")
         self.assertEqual(capture.git(repo, "rev-parse", "refs/remotes/origin/HEAD"), commit)
 
+    def test_an_origin_url_with_and_without_a_default_branch(self):
+        url = "git@github.com:a/b.git"
+        repo, commit = self.make(origin=url, review_md="REVIEW.md")
+        self.assertEqual(capture.git(repo, "remote", "get-url", "origin"), url)
+        self.assertEqual(capture.git(repo, "rev-parse", "refs/remotes/origin/HEAD"), commit)
+        repo, commit = self.make(origin=url, review_md="not followed")
+        self.assertEqual(capture.git(repo, "remote", "get-url", "origin"), url)
+        self.assertIsNone(commit)
+
     def test_the_callers_git_variables_and_default_format_are_left_out(self):
         with tempfile.TemporaryDirectory() as elsewhere, mock.patch.dict(os.environ, {
                 "GIT_DIR": elsewhere, "GIT_INDEX_FILE": os.path.join(elsewhere, "index"),

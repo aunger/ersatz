@@ -7,7 +7,7 @@ and prints the skill's text: the last text block of the first user message of
 the last request Claude Code made.
 
     capture.py --claude PATH [--no-agent] [--effort LEVEL] [--model MODEL]
-               [--gitlab] [--review-md NAME | --review-md-not-followed]
+               [--gitlab | --origin URL] [--review-md NAME | --review-md-not-followed]
                [--reply TEXT] [--dump DIR] -- PROMPT
 
 PROMPT is what a user would type, such as "/simplify" or "/code-review low".
@@ -51,10 +51,11 @@ def git(cwd, *args):
                           text=True, env={**env, **GIT_ENV}).stdout.strip()
 
 
-def make_repository(root, gitlab=False, review_md=None):
+def make_repository(root, gitlab=False, review_md=None, origin=None):
     """Make a scratch repository in `root` with one commit and one uncommitted change.
 
-    gitlab gives it an origin on gitlab.com. review_md is None, "not followed"
+    origin is the URL to give its origin remote, and gitlab stands for one
+    on gitlab.com. review_md is None, "not followed"
     (a committed REVIEW.md where git does not know origin's default branch),
     or the name of a file to commit to origin's default branch. Returns the
     repository's path and, in the last case, origin/HEAD's commit.
@@ -68,18 +69,18 @@ def make_repository(root, gitlab=False, review_md=None):
         pathlib.Path(repo, name).write_text("Check spelling.\n", encoding="utf-8")
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "a")
-    commit = None
+    commit, url = None, origin or (GITLAB_URL if gitlab else None)
     if review_md and review_md != "not followed":
-        origin = os.path.join(root, "origin.git")
-        git(repo, "clone", "-q", "--bare", repo, origin)
-        git(repo, "remote", "add", "origin", origin)
+        bare = os.path.join(root, "origin.git")
+        git(repo, "clone", "-q", "--bare", repo, bare)
+        git(repo, "remote", "add", "origin", bare)
         git(repo, "fetch", "-q", "origin")
         git(repo, "remote", "set-head", "origin", "main")
         commit = git(repo, "rev-parse", "origin/HEAD")
-        if gitlab:
-            git(repo, "remote", "set-url", "origin", GITLAB_URL)
-    elif gitlab:
-        git(repo, "remote", "add", "origin", GITLAB_URL)
+        if url:
+            git(repo, "remote", "set-url", "origin", url)
+    elif url:
+        git(repo, "remote", "add", "origin", url)
     with open(os.path.join(repo, "a.py"), "a", encoding="utf-8") as f:
         f.write('print("b")\n')
     return repo, commit
@@ -139,13 +140,13 @@ def run(claude, prompt, cwd, agent=True, effort=None, model=None, reply="ok", du
     return requests, done.stdout
 
 
-def run_in_scratch(claude, prompt, gitlab=False, review_md=None, **options):
-    """run() in a new scratch repository: make_repository() takes gitlab and review_md.
+def run_in_scratch(claude, prompt, gitlab=False, review_md=None, origin=None, **options):
+    """run() in a new scratch repository: make_repository() takes gitlab, review_md and origin.
 
     Returns run()'s two values and make_repository()'s commit.
     """
     with tempfile.TemporaryDirectory() as root:
-        repo, commit = make_repository(root, gitlab=gitlab, review_md=review_md)
+        repo, commit = make_repository(root, gitlab=gitlab, review_md=review_md, origin=origin)
         return run(claude, prompt, repo, **options) + (commit,)
 
 
@@ -156,6 +157,7 @@ def main(argv):
     parser.add_argument("--effort", help="the session's effort level")
     parser.add_argument("--model", help="the session's model")
     parser.add_argument("--gitlab", action="store_true", help="give the repository a gitlab.com origin")
+    parser.add_argument("--origin", metavar="URL", help="give the repository's origin this URL")
     parser.add_argument("--review-md", metavar="NAME", help="commit this file to origin's default branch")
     parser.add_argument("--review-md-not-followed", action="store_true",
                         help="commit a REVIEW.md where git does not know origin's default branch")
@@ -167,6 +169,7 @@ def main(argv):
     try:
         requests, printed, _ = run_in_scratch(
             options.claude, options.prompt, gitlab=options.gitlab, review_md=review_md,
+            origin=options.origin,
             agent=not options.no_agent, effort=options.effort, model=options.model,
             reply=options.reply or "ok", dump=options.dump)
     except (RuntimeError, OSError) as error:

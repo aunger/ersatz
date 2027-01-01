@@ -4,8 +4,11 @@
 A case is one run: {"arguments": what was typed after the command, "options":
 what else the run depended on}. The options are `agent` (false to run without
 the Agent tool), `session_effort`, `model`, `gitlab_repo` (true for an origin
-on gitlab.com) and `review_md` ("not followed", or [commit, file name] for a
-file on origin's default branch; the commit is filled in by the capture).
+on gitlab.com, https://gitlab.com/a/b.git unless `origin` names another),
+`origin` (the origin's URL, which render() needs to tell whether a web address
+is in the same repository) and `review_md` ("not followed", or [commit, file
+name] for a file on origin's default branch; the commit is filled in by the
+capture).
 A recorded case also has `sha256`, the hash of the text Claude Code sent.
 
     cases.py capture --claude PATH --skill NAME [--jobs N] CASES.json > CORPUS.json
@@ -68,7 +71,7 @@ def run_case(claude, skill, case):
     try:
         requests, _, commit = capture.run_in_scratch(
             claude, ("/%s %s" % (skill, case["arguments"])).strip(),
-            gitlab=bool(options.get("gitlab_repo")), review_md=name,
+            gitlab=bool(options.get("gitlab_repo")), review_md=name, origin=options.get("origin"),
             agent=options.get("agent", True), effort=options.get("session_effort"),
             model=options.get("model"))
     except (RuntimeError, OSError, subprocess.TimeoutExpired) as error:
