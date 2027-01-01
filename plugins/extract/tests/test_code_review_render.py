@@ -2,12 +2,12 @@
 """The code-review skill's render.py prints what Claude Code's /code-review sends.
 
 code_review_cases.json lists runs of the built-in /code-review in Claude Code
-2.1.340: the arguments typed, what else the prompt depended on, and the
-SHA-256 of the prompt it sent (PROVENANCE.md in the plugin root says how they
-were captured). The first test renders each one and compares hashes, so a
-change to render.py or to a file in parts/ that alters any captured prompt
-fails here. The hashes stand in for the prompts so that the text is kept once,
-in parts/.
+2.1.358, and a few of 2.1.340 marked "captured": the arguments typed, what
+else the prompt depended on, and the SHA-256 of the prompt it sent
+(PROVENANCE.md in the plugin root says how they were captured). The first test
+renders each one and compares hashes, so a change to render.py or to a file in
+parts/ that alters any captured prompt fails here. The hashes stand in for the
+prompts so that the text is kept once, in parts/.
 
 The other tests cover what the cases cannot: reading the repository in the
 current directory, and the command line.
@@ -36,7 +36,10 @@ with open(os.path.join(HERE, "code_review_cases.json"), encoding="utf-8") as _f:
 
 
 def rendered(case):
-    return render.render(case["arguments"].split(), **case["options"])
+    options = dict(case["options"])
+    if isinstance(options.get("review_md"), list):
+        options["review_md"] = tuple(options["review_md"])
+    return render.render(case["arguments"].split(), **options)
 
 
 class CapturedPrompts(unittest.TestCase):
@@ -57,6 +60,51 @@ class CapturedPrompts(unittest.TestCase):
                 rendered(case)
         used = {call.args[0] + ".md" for call in part.call_args_list}
         self.assertEqual(used, set(os.listdir(render.PARTS)))
+
+
+class Arguments(unittest.TestCase):
+    def test_stack_is_refused(self):
+        for arguments in ("--stack", "low --stack a.py", "--fix --stack"):
+            with self.subTest(arguments=arguments):
+                with self.assertRaises(render.NotReproduced):
+                    render.render(arguments.split())
+
+    def test_flags_are_taken_out_of_the_target(self):
+        typed = render.parse_arguments(
+            "High --include-nits a.py --no-post --include-pre-existing --post b.py".split())
+        self.assertEqual((typed.level, typed.target), ("high", "a.py b.py"))
+        self.assertTrue(typed.nits and typed.pre_existing and typed.post and typed.no_post)
+        self.assertFalse(typed.fix or typed.comment or typed.stack or typed.ultra)
+
+    def test_a_flag_in_another_form_is_part_of_the_target(self):
+        for word in ("--FIX", "--include-nits=1", "--stack=1", "-fix"):
+            with self.subTest(word=word):
+                typed = render.parse_arguments([word])
+                self.assertEqual(typed.target, word)
+                self.assertFalse(typed.fix or typed.nits or typed.stack)
+
+
+class Model(unittest.TestCase):
+    """hides_findings() against model names tried on Claude Code 2.1.358."""
+
+    def test_models_whose_findings_are_hidden(self):
+        for model in ("claude-fable-5-2", "claude-fable-5", "claude-fable-4-9", "claude-fable-6-0",
+                      "claude-opus-5-5", "claude-opus-5-6", "claude-opus-5-7", "claude-opus-5-10",
+                      "claude-opus-6", "claude-opus-6-0", "claude-opus-10-1", "claude-opus-55",
+                      "claude-opus-5.6", "claude-opus-5-5-20261001", "claude-opus-5-5-fast",
+                      "us.anthropic.claude-opus-5-6-v1:0", "anthropic/claude-opus-5-6",
+                      "CLAUDE-OPUS-5-6"):
+            with self.subTest(model=model):
+                self.assertTrue(render.hides_findings(model))
+
+    def test_models_whose_findings_are_not(self):
+        for model in (None, "", "claude-opus-5-4", "claude-opus-5-0", "claude-opus-5",
+                      "claude-opus-4-9", "claude-opus-4-8", "claude-opus-5-20270101",
+                      "claude-3-opus-20240229", "claude-5-6-opus", "opus-5-6", "my-fable-proxy",
+                      "claude-mythos-5-2", "mythos", "claude-sonnet-5-6", "claude-sonnet-6-0",
+                      "claude-haiku-5-5", "gpt-5"):
+            with self.subTest(model=model):
+                self.assertFalse(render.hides_findings(model))
 
 
 class Repository(unittest.TestCase):
@@ -196,6 +244,18 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(
             self.run_main("--no-git", "--no-agent", "--session-effort=xhigh"),
             render.render([], agent=False, session_effort="xhigh"))
+
+    def test_model(self):
+        self.assertEqual(self.run_main("--no-git", "--model=claude-opus-5-6", "--", "--fix"),
+                         render.render(["--fix"], model="claude-opus-5-6"))
+        self.assertNotEqual(self.run_main("--no-git", "--model=claude-opus-5-6"),
+                            self.run_main("--no-git", "--model=claude-sonnet-5-6"))
+        self.assertEqual(self.run_main("--no-git"), self.run_main("--no-git", "--model=claude-sonnet-5-6"))
+
+    def test_stack_exits_with_a_message(self):
+        with self.assertRaises(SystemExit) as exit_:
+            self.run_main("--no-git", "--", "--stack")
+        self.assertIn("--stack is not reproduced", str(exit_.exception))
 
     def test_session_effort_only_from_the_option(self):
         self.assertEqual(self.run_main("--no-git", "--session-effort=low"),

@@ -1,6 +1,7 @@
 # Provenance
 
 Where each member of this plugin came from, and how it differs from the Claude Code built-in it copies.
+[MAINTAINING.md](../../MAINTAINING.md) says how to repeat the capture for a newer Claude Code.
 
 ## `code-review`
 
@@ -8,49 +9,100 @@ Where each member of this plugin came from, and how it differs from the Claude C
 
 ### Source
 
-Claude Code 2.1.340, the `next` tag on npm on 2026-12-09.
-`npm install @anthropic-ai/claude-code@2.1.340` installed it on Linux x64, where the package is a wrapper around a native binary (`bin/claude.exe`, SHA-256 `cbb5466c580f0d0dbff671571eba215867736d43af8e7b894446fd4393aac5b4`).
+Claude Code 2.1.358, the `latest` and `next` tags on npm on 2027-01-01.
+`npm install @anthropic-ai/claude-code@2.1.358` installed it on Linux x64, where the package is a wrapper around a native binary (`bin/claude.exe`, SHA-256 `b4867406bbf4053e627d466a46dde08b509962e4f0cd240deefc08ed440617d5`).
+
+The copy was first made from Claude Code 2.1.340 on 2026-12-09 (SHA-256 `cbb5466c580f0d0dbff671571eba215867736d43af8e7b894446fd4393aac5b4`), and brought to 2.1.358 on 2027-01-01.
 
 ### How it was obtained
 
-The binary assembles this prompt at run time, from many inputs, so the text was captured from about 280 runs against the same local stub of the Messages API, each varying one input.
-Most ran as `claude -p "/code-review ..."` in a scratch git repository; the ones about what a session remembers ran in one interactive `claude` process driven through a pseudo-terminal.
-One run in a signed-in session, at the default level, sent the same text as the stub runs.
+The binary assembles this prompt at run time, from many inputs, so the text was captured from the requests the binary sends.
+[`tools/capture`](../../tools/capture/) ran `claude -p "/code-review ..."` in a scratch git repository, with `ANTHROPIC_BASE_URL` pointing at a local stub that recorded each request to the Messages API and answered with a minimal reply.
+The prompt is the last text block of the first user message of that request.
+
+- **2.1.340:** about 280 runs, each varying one input.
+  The ones about what a session remembers ran in one interactive `claude` process driven through a pseudo-terminal.
+  One run in a signed-in session, at the default level, sent the same text as the stub runs.
+- **2.1.358:** the tools first repeated the 207 runs of 2.1.340 that need no interactive session on the 2.1.340 binary, and every one matched its recorded hash.
+  On 2.1.358, 190 of those 207 sent a different text with the default model.
+  The inputs behind the differences were then varied together, not one at a time, over 1,102 distinct runs on five models.
 
 The built-in runs as a forked `general-purpose` subagent, and sets that subagent's reasoning effort to the review's level.
 Its prompt was found to depend on:
 
 - **The effort level**: the first word if it is `low`, `medium`, `high`, `xhigh` or `max`, in any letter case; otherwise the level typed last in the same interactive session, with a note saying so; otherwise the session's effort level.
-  `medium` sends the `high` text. `ultra` sends a note that cloud review is unavailable and the `max` text.
+  `medium` sends the `high` text.
+  `ultra` sends the `max` text under a note that cloud review is unavailable, or, with `--fix`, a note that a local review is running and applying its findings.
 - **Whether the Agent tool is available**, at `max` only.
 - **`--max-findings`**: a whole number above zero, `all` or `default`, which changes the limit wherever the text names it and, at `high` and `xhigh`, the fewest findings it asks for.
   Any other value adds a note that it was ignored.
   An interactive session remembers the last value and adds a note when it reuses it.
 - **`--fix` and `--comment`**, each adding a section, and each changing what the text says to do when a pull request's diff cannot be read.
-- **The target**, which is everything else typed.
+- **The model**, below `max`.
+  Claude Code hides findings graded `nit` or `pre_existing` from a review by a model whose ID has `claude-fable` in it, or `claude-opus-` followed by version 5.5 or later.
+  For those models the text gains a paragraph on the `security` and `review-md` categories, which are never hidden, and a line on what to write beside the list; with `--fix` or `--comment` it also says which findings the user is not shown, and `--fix` no longer says to fix findings "whatever its kind or severity".
+  Every other model tried, `claude-mythos-5-2` among them, gets the text without these.
+- **`--include-nits` and `--include-pre-existing`**, for those models: each takes its grade out of the sentence on what the user is not shown, and both together take the additions away, but for one line on a diff that could not be read.
+- **`--post`**, which adds a note that it applies only to the cloud review. `--no-post` and `--stack` are taken out of the arguments without a note (see below for `--stack`).
+- **The target**, which is everything else typed, with any backtick removed, and a leading `#` and the spaces after it.
   A number, `#`number or `!`number, or the URL of a GitHub pull request, a pull request on another GitHub host or a GitLab merge request, as its first word adds instructions for fetching that diff.
-- **The repository**: a remote on `gitlab.com` or `www.gitlab.com` (`origin`, or the first remote without one; an `http`, `https`, `ssh` or `git` URL with any user and port, or a `git@` address, as `render.py` describes) turns a bare number into a merge request and `--comment` into a GitLab note; a `REVIEW.md` at the root of origin's default branch, in any letter case, adds a section telling the reviewer to read it, and one committed where git does not know origin's default branch adds a note that it is not followed. Neither appears when the target starts with `http://` or `https://`, in any letter case, even an address that names no pull or merge request.
+  Any other target adds instructions for reading a branch, tag, commit or range that is not checked out, unless `--fix` is passed.
+- **The repository**: a remote on `gitlab.com` or `www.gitlab.com` (`origin`, or the first remote without one; an `http`, `https`, `ssh` or `git` URL with any user and port, or a `git@` address, as `render.py` describes) turns a bare number into a merge request and `--comment` into a GitLab note, which names the target's first word when that word is only letters, digits, `.`, `_`, `/` and `-` and starts with a letter or digit; a `REVIEW.md` at the root of origin's default branch, in any letter case, adds a section telling the reviewer to read it, and one committed where git does not know origin's default branch adds a note that it is not followed.
+  A target that starts with `http://` or `https://`, in any letter case, takes the `REVIEW.md` section away, even an address that names no pull or merge request, and gets the GitHub form of `--comment` unless it names a merge request.
 
-The model (six were tried), the feature flags cached in a signed-in session against none, and `-p` against an interactive session left the text unchanged, except that every run after the first in one interactive session ended with one more newline.
+The feature flags cached in a signed-in session against none, and `-p` against an interactive session, left the text of 2.1.340 unchanged, except that every run after the first in one interactive session ended with one more newline.
+Neither was tried again on 2.1.358.
 
-Not captured, because nothing tried set it off:
+### What Claude Code does outside the prompt
 
-- The binary holds an output format that reports through the `ReportFindings` tool. Every captured prompt says not to call it.
-- [Piebald-AI/claude-code-system-prompts](https://github.com/Piebald-AI/claude-code-system-prompts), which publishes the fragments of earlier versions, lists other variants: finder angles for cleanups, a `medium` text of its own, and a verify pass at `high`.
-- The `REVIEW.md` section says its commands also print files that `REVIEW.md` names on a line of their own after `@`. A `REVIEW.md` with such lines still got one command.
-- Arguments were tried one family at a time, so `render.py`'s reading of an unusual mix of them is a guess.
+Four things the built-in does are not in its prompt, so no copy of the prompt carries them:
+
+- It sets the reviewer's reasoning effort to the review's level.
+- An interactive session remembers the level and the `--max-findings` value typed last.
+- On the models named above, it removes the hidden findings from the reviewer's reply before the user sees it.
+  With the stub answering a review with a list of six graded findings, `claude -p "/code-review"` on `claude-opus-5-6` printed four: the `important` one, and the three whose category was `security` or `review-md`.
+  With `--include-nits --include-pre-existing`, at `max`, or on `claude-sonnet-5-6`, it printed all six.
+- With `--stack`, or where the checked-out branch has a Graphite or git-town parent, it works out the stack's branches and their commits before the review starts, and puts them in the prompt.
+
+### Not captured, or not reproduced
+
+- **Stacks of branches.**
+  In a scratch repository with git-town's `git-town-branch.<name>.parent` settings, a review with no target opened with a section saying the checked-out branch is one layer of a stack, and naming the commit beneath it.
+  `--stack` opened with a section listing a `git diff` command for each layer, in a repository with those settings and in one without them.
+  `render.py` reproduces neither: it refuses `--stack`, and does not look for a stack.
+- **What an interactive session remembers, on 2.1.358.**
+  An interactive 2.1.358 session runs the review as a background agent, and the pseudo-terminal driver could not get it to start a second review.
+  The notes for a remembered level or limit are therefore those of 2.1.340: 14 of its 16 such runs are kept as cases, marked `"captured": "2.1.340"`, and the two with a target were dropped because a target's text has changed since.
+  Two phrases of those notes were searched for in both binaries and found in both, which suggests, and does not show, that the notes are unchanged.
+- **Models without a level.**
+  `claude-opus-4-5` got the `high` text for `xhigh` and `max`. `render.py` gives each level its own text whatever the model.
+- **Which models have findings hidden.**
+  The rule above fits the 50 or so model names tried, real and invented, and is a guess beyond them.
+- **Other output formats.**
+  The binary holds an output format that reports through the `ReportFindings` tool. Every captured prompt says not to call it.
+- **Variants that other collections list.**
+  [Piebald-AI/claude-code-system-prompts](https://github.com/Piebald-AI/claude-code-system-prompts) lists a minimal mode, a three-state verify pass and a `ReportFindings` format, and [asgeirtj/system_prompts_leaks](https://github.com/asgeirtj/system_prompts_leaks) holds a `medium` text that is a single careful pass.
+  None appeared in these runs, where `medium` sent the `high` text on all five models.
+  A variant gated by a server-side feature flag would not show against the stub.
+- **`@` lines in `REVIEW.md`.**
+  The `REVIEW.md` section says its commands also print files that `REVIEW.md` names on a line of their own after `@`. On 2.1.340, a `REVIEW.md` with such lines still got one command; it was not tried again.
 
 ### How it is kept
 
 [`parts/`](skills/code-review/parts/) holds the text, cut from the captures, with a `{{NAME}}` wherever a run fills something in.
 [`render.py`](skills/code-review/render.py) puts the parts together for one run.
-[`tests/test_code_review_render.py`](tests/test_code_review_render.py) checks that it reproduces each distinct captured prompt, by the SHA-256 hashes in `tests/code_review_cases.json`.
+[`tests/test_code_review_render.py`](tests/test_code_review_render.py) checks that it reproduces each captured prompt, by the SHA-256 hashes in `tests/code_review_cases.json`.
+`tools/capture/cases.py drift` runs those cases against a Claude Code binary and reports the ones whose text has changed.
 
 ### Modifications
 
 - **Who assembles the prompt.** Claude Code assembles it before the reviewer starts. A plugin skill is fixed text, so `SKILL.md`, which is not Claude Code's text, has the forked reviewer run `render.py` and follow what it prints.
-  The reviewer says whether it has the Agent tool; `render.py` reads the repository and takes the session's effort level from `SKILL.md`.
-- **The description.** It no longer mentions cleanups, which no captured prompt looks for, or the remembered level and `--max-findings`.
-- **Nothing is remembered.** `render.py`'s `render()` can add the notes for a remembered level or limit (its `last_level` and `last_max_findings` parameters, which the captured cases test), but its command line does not take them: the forked reviewer cannot see earlier turns.
+  The reviewer says whether it has the Agent tool, and which model it is if its instructions say; `render.py` reads the repository and takes the session's effort level from `SKILL.md`.
+- **The description.** It says the level defaults to the session's, not to the one typed last, and leaves out that `--max-findings` is remembered.
+  Where the built-in's says that nits and earlier bugs are left out on some models, it says that `--fix` and `--comment` leave them alone, which is the part a plugin can keep.
+  `when_to_use` and the argument hint leave out `--stack`.
+- **Nothing is remembered.** `render.py`'s `render()` can add the notes for a remembered level or limit (its `last_level` and `last_max_findings` parameters, which the cases from 2.1.340 test), but its command line does not take them: the forked reviewer cannot see earlier turns.
 - **The reviewer's reasoning effort** stays the session's, since a skill cannot set it per run.
+- **No finding is hidden.** The reviewer's whole list reaches the session, on every model.
+- **`--stack` is refused**, with a message saying to review each branch on its own.
 - **The extra newline** of later runs in one interactive session is left out.

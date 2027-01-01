@@ -7,4 +7,4 @@ Install it with `/plugin install extract --marketplace aunger/ersatz`.
 
 | Skill | Use it when |
 | --- | --- |
-| [`code-review`](skills/code-review/SKILL.md) | Reviewing a diff, pull request or merge request for bugs, at an effort level from `low` to `max`, with `--fix`, `--comment` and `--max-findings`. A script assembles the built-in's prompt for each run. |
+| [`code-review`](skills/code-review/SKILL.md) | Reviewing a diff, pull request or merge request for bugs, at an effort level from `low` to `max`, with `--fix`, `--comment`, `--max-findings`, `--include-nits` and `--include-pre-existing`. A script assembles the built-in's prompt for each run. |
