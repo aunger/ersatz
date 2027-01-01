@@ -19,7 +19,8 @@ The `ersatz` plugin moved here from [aunger/dot-and-tilde](https://github.com/au
 /plugin install ersatz --marketplace aunger/ersatz
 ```
 
-Those lines need Claude Code 2.1.275 or later. On earlier versions, run `/plugin marketplace add aunger/ersatz`, then `/plugin install extracts@ersatz` or `/plugin install ersatz@ersatz`.
+Those lines need Claude Code 2.1.275 or later.
+On earlier versions, run `/plugin marketplace add aunger/ersatz`, then `/plugin install extracts@ersatz` or `/plugin install ersatz@ersatz`.
 
 ## Testing
 

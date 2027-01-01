@@ -118,7 +118,7 @@ Install any other version beside it with `npm install --prefix <directory> @anth
 
 What a capture can vary: the prompt, the model, the session's effort level, whether the Agent tool is available, a `gitlab.com` origin, and a `REVIEW.md` on the default branch or off it.
 `capture.py --reply` makes the stub answer with a given text and shows what Claude Code prints, which is how to see what the harness does to a skill's reply.
-`--dump` keeps the whole requests, for reading the system prompt, the tool list and the skill listing.
+`--dump` keeps every request the stub gets, whole, for reading the system prompt, the tool list and the skill listing, and keeps them when the run fails.
 
 What it cannot do:
 
@@ -155,7 +155,8 @@ This is the procedure that took `code-review` from 2.1.340 to 2.1.358 on 2027-01
    Ask what the harness now does that is not text: with `--reply`, with the changelog, and by reading the whole request.
    Each such thing goes under "What Claude Code does outside the prompt" or "Not captured, or not reproduced" in PROVENANCE.md, and is tried again at the next baseline.
 8. **Record the cases** with `cases.py record`, replacing the cases file.
-   Cases that could not be captured again, such as the interactive ones, stay only if the new `render.py` still reproduces them, marked with the version they came from.
+   Name the old cases file after the corpus, and `record` carries over its interactive cases, which cannot be captured again, as they are.
+   Take out by hand any of them that the new `render.py` no longer reproduces, and mark the rest with the version they came from.
 9. **Update the words**: the skill's description and argument hint, PROVENANCE.md's source, inputs, gaps and modifications, and the README's table.
 10. **Carry the change into `ersatz`**, as the next section says.
 11. **Run the tests** as the README's "Testing" section says, and check that `tests/claude-code/package.json` pins the version PROVENANCE.md names, or say in PROVENANCE.md why it does not.
@@ -163,20 +164,21 @@ This is the procedure that took `code-review` from 2.1.340 to 2.1.358 on 2027-01
 ```bash
 python3 tools/capture/cases.py capture --claude "$claude" --skill code-review new-cases.json > corpus.json
 python3 tools/capture/cases.py compare plugins/extracts/skills/code-review/render.py corpus.json
-python3 tools/capture/cases.py record corpus.json > plugins/extracts/tests/code_review_cases.json
+python3 tools/capture/cases.py record corpus.json plugins/extracts/tests/code_review_cases.json > new-recorded.json
+mv new-recorded.json plugins/extracts/tests/code_review_cases.json
 ```
 
 ## Carrying a change into `ersatz`
 
 [`tools/derive.py`](tools/derive.py) keeps the two plugins in step.
 
-- **After `extracts` changes:** `python3 tools/derive.py apply` rewrites each `ersatz` skill from `extracts`' and its patch.
+- **After `extracts` changes:** `python3 tools/derive.py apply` rewrites each `ersatz` skill from `extracts`' and its patch, and then the patch, whose line numbers and file IDs would otherwise be those of the old text.
   If a patch no longer applies, the built-in changed the very lines the patch touches.
   Read the new text, decide whether the tweak still makes sense, edit the `ersatz` skill by hand, then `record`.
 - **After editing an `ersatz` skill by hand:** `python3 tools/derive.py record` rewrites the patches.
   Say what changed in `ersatz`'s PROVENANCE.md.
 - **To give `ersatz` a tweaked copy of another `extracts` skill:** copy the skill's directory into `plugins/ersatz/skills`, edit it, and `record`.
-- **`python3 tools/derive.py check`** is what the test runs.
+- **`python3 tools/derive.py check`** is what the test runs: it fails unless each patch is exactly the difference between the two plugins' skills.
 
 A patch that applies cleanly can still be wrong: `apply` keeps the tweak's lines and takes everything else from the new text.
 After `apply`, read the `ersatz` skill through and ask whether each tweak still fits what surrounds it.
@@ -208,7 +210,7 @@ Each prints the cases whose text no longer has the recorded hash, then a count, 
 
 Each Monday, Dependabot proposes a bump of the Claude Code version that `tests/claude-code` pins, once a release is three days old, and that pull request is the signal to run the check: the pin went 2.1.346, 351, 352, 358 in December 2026.
 CI does not run the check yet.
-On 2027-01-01 the two commands ran Claude Code 1,204 times in under two minutes, eight at a time on four cores, so a job on that pull request, or a scheduled one that opens an issue, is affordable; neither has been written.
+On 2027-01-01 the two commands ran Claude Code 1,204 times in about a minute, eight at a time on four cores, so a job on that pull request, or a scheduled one that opens an issue, is affordable; neither has been written.
 Until one is, the copies can fall behind without any test failing, since the tests compare the copies with the recorded hashes, not with a binary.
 
 ## Known gaps

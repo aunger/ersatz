@@ -20,7 +20,8 @@ The skill's text is the last text block of the user message that request carries
 
 Two inputs were found to change that text:
 
-- **Whether the Agent tool is available.** With it, the text fans the review out to four agents. With `--disallowedTools Agent`, it does the four angles in one pass itself, and says so in its summary.
+- **Whether the Agent tool is available.** With it, the text fans the review out to four agents.
+  With `--disallowedTools Agent`, it does the four angles in one pass itself, and says so in its summary.
 - **Arguments.** Any text after `/simplify` adds a first line, ``Review target: `<arguments>` ``, with the arguments as typed, and the rest of the text is unchanged.
 
 On 2.1.358, four models (`claude-opus-5-6`, `claude-sonnet-5-6`, `claude-fable-5-2` and `claude-haiku-5-5`), the session's effort level, a `gitlab.com` remote and a `REVIEW.md` on the default branch left the text unchanged.
@@ -36,7 +37,8 @@ The `description` in the frontmatter is the built-in's, as the skill listing in 
 
 ### Modifications
 
-- **Who chooses the text.** Claude Code chooses between the two texts, and adds the first line, before the skill starts. A plugin skill is fixed text, so `SKILL.md` ends with a few lines, below the line and not Claude Code's, that tell an agent without the Agent tool to follow `single-agent.md` instead, and give the arguments.
+- **Who chooses the text.** Claude Code chooses between the two texts, and adds the first line, before the skill starts.
+  A plugin skill is fixed text, so `SKILL.md` ends with a few lines, below the line and not Claude Code's, that tell an agent without the Agent tool to follow `single-agent.md` instead, and give the arguments.
 - **The skill's name.** The text's first line names the command `/simplify`; the plugin's is `/extracts:simplify`.
 
 ## `code-review`
@@ -79,7 +81,8 @@ Its prompt was found to depend on:
   For those models the text gains a paragraph on the `security` and `review-md` categories, which are never hidden, and a line on what to write beside the list; with `--fix` or `--comment` it also says which findings the user is not shown, and `--fix` no longer says to fix findings "whatever its kind or severity".
   Every other model tried, `claude-mythos-5-2` among them, gets the text without these.
 - **`--include-nits` and `--include-pre-existing`**, for those models: each takes its grade out of the sentence on what the user is not shown, and both together take the additions away, but for one line on a diff that could not be read.
-- **`--post`**, which adds a note that it applies only to the cloud review. `--no-post` and `--stack` are taken out of the arguments without a note (see below for `--stack`).
+- **`--post`**, which adds a note that it applies only to the cloud review.
+  `--no-post` and `--stack` are taken out of the arguments without a note (see below for `--stack`).
 - **The target**, which is everything else typed, with any backtick removed, and a leading `#` and the spaces after it.
   A number, `#`number or `!`number, or the URL of a GitHub pull request, a pull request on another GitHub host or a GitLab merge request, as its first word adds instructions for fetching that diff.
   Any other target adds instructions for reading a branch, tag, commit or range that is not checked out, unless `--fix` is passed.
@@ -111,17 +114,20 @@ Four things the built-in does are not in its prompt, so no copy of the prompt ca
   The notes for a remembered level or limit are therefore those of 2.1.340: 14 of its 16 such runs are kept as cases, marked `"captured": "2.1.340"`, and the two with a target were dropped because a target's text has changed since.
   Two phrases of those notes were searched for in both binaries and found in both, which suggests, and does not show, that the notes are unchanged.
 - **Models without a level.**
-  `claude-opus-4-5` got the `high` text for `xhigh` and `max`. `render.py` gives each level its own text whatever the model.
+  `claude-opus-4-5` got the `high` text for `xhigh` and `max`.
+  `render.py` gives each level its own text whatever the model.
 - **Which models have findings hidden.**
   The rule above fits the 50 or so model names tried, real and invented, and is a guess beyond them.
 - **Other output formats.**
-  The binary holds an output format that reports through the `ReportFindings` tool. Every captured prompt says not to call it.
+  The binary holds an output format that reports through the `ReportFindings` tool.
+  Every captured prompt says not to call it.
 - **Variants that other collections list.**
   [Piebald-AI/claude-code-system-prompts](https://github.com/Piebald-AI/claude-code-system-prompts) lists a minimal mode, a three-state verify pass and a `ReportFindings` format, and [asgeirtj/system_prompts_leaks](https://github.com/asgeirtj/system_prompts_leaks) holds a `medium` text that is a single careful pass.
   None appeared in these runs, where `medium` sent the `high` text on all five models.
   A variant gated by a server-side feature flag would not show against the stub.
 - **`@` lines in `REVIEW.md`.**
-  The `REVIEW.md` section says its commands also print files that `REVIEW.md` names on a line of their own after `@`. On 2.1.340, a `REVIEW.md` with such lines still got one command; it was not tried again.
+  The `REVIEW.md` section says its commands also print files that `REVIEW.md` names on a line of their own after `@`.
+  On 2.1.340, a `REVIEW.md` with such lines still got one command; it was not tried again.
 
 ### How it is kept
 
@@ -132,7 +138,8 @@ Four things the built-in does are not in its prompt, so no copy of the prompt ca
 
 ### Modifications
 
-- **Who assembles the prompt.** Claude Code assembles it before the reviewer starts. A plugin skill is fixed text, so `SKILL.md`, which is not Claude Code's text, has the forked reviewer run `render.py` and follow what it prints.
+- **Who assembles the prompt.** Claude Code assembles it before the reviewer starts.
+  A plugin skill is fixed text, so `SKILL.md`, which is not Claude Code's text, has the forked reviewer run `render.py` and follow what it prints.
   The reviewer says whether it has the Agent tool, and which model it is if its instructions say; `render.py` reads the repository and takes the session's effort level from `SKILL.md`.
 - **The description.** It says the level defaults to the session's, not to the one typed last, and leaves out that `--max-findings` is remembered.
   Where the built-in's says that nits and earlier bugs are left out on some models, it says that `--fix` and `--comment` leave them alone, which is the part a plugin can keep.
