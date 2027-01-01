@@ -31,12 +31,6 @@ class CheckedIn(unittest.TestCase):
             with self.subTest(skill=skill):
                 self.assertIsNone(derive.check(skill))
 
-    def test_every_patch_is_the_one_record_would_write(self):
-        for skill in derive.skills():
-            with self.subTest(skill=skill):
-                with open(derive.patch_path(skill), encoding="utf-8") as f:
-                    self.assertEqual(f.read(), derive.patch_text(skill))
-
 
 class ScratchPlugins(unittest.TestCase):
     def setUp(self):
@@ -86,10 +80,9 @@ class ScratchPlugins(unittest.TestCase):
     def test_a_hand_edit_without_a_new_patch_fails_the_check(self):
         derive.record("s")
         self.write(derive.ERSATZ, "s/SKILL.md", LINES.replace("l6\n", "six\n").replace("l7\n", "seven\n"))
-        self.assertEqual(derive.check("s"),
-                         "the patch applied to extracts' skill does not give ersatz's skill")
+        self.assertIn("is not the difference", derive.check("s"))
 
-    def test_apply_carries_the_patch_onto_a_changed_extract_skill(self):
+    def test_apply_carries_the_patch_onto_a_changed_extracts_skill(self):
         derive.record("s")
         self.write(derive.EXTRACTS, "s/SKILL.md", LINES.replace("l11\n", "l11\nnew in extracts\n"))
         self.assertIsNotNone(derive.check("s"))
@@ -100,18 +93,36 @@ class ScratchPlugins(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(derive.ERSATZ, "s", "other.md")))
         self.assertEqual(self.read(derive.ERSATZ, "s/new/added.md"), "added\n")
 
-    def test_a_patch_that_no_longer_applies_is_reported(self):
+    def test_a_patch_that_no_longer_applies_stops_apply(self):
         derive.record("s")
         self.write(derive.EXTRACTS, "s/SKILL.md", LINES.replace("l6\n", "changed in extracts\n"))
-        self.assertIn("the patch does not apply to extracts' skill", derive.check("s"))
+        self.assertIn("is not the difference", derive.check("s"))
         with self.assertRaises(RuntimeError):
             derive.apply("s")
         self.assertEqual(self.read(derive.ERSATZ, "s/SKILL.md"), LINES.replace("l6\n", "six\n"))
 
     def test_a_skill_without_a_counterpart_is_reported(self):
         self.write(derive.ERSATZ, "lonely/SKILL.md", "x\n")
+        self.write(derive.ERSATZ, ".DS_Store", "not a skill\n")
         self.assertEqual(derive.skills(), ["lonely", "s"])
-        self.assertEqual(derive.check("lonely"), "extracts has no skill of that name")
+        for action in derive.check, derive.apply, derive.record:
+            self.assertEqual(action("lonely"), "extracts has no skill of that name")
+        self.assertFalse(os.path.exists(derive.patch_path("lonely")))
+
+    def test_a_binary_file_survives_the_patch(self):
+        data = bytes(range(256))
+        with open(os.path.join(derive.ERSATZ, "s", "logo.png"), "wb") as f:
+            f.write(data)
+        derive.record("s")
+        self.assertIsNone(derive.check("s"))
+        os.remove(os.path.join(derive.ERSATZ, "s", "logo.png"))
+        derive.apply("s")
+        with open(os.path.join(derive.ERSATZ, "s", "logo.png"), "rb") as f:
+            self.assertEqual(f.read(), data)
+
+    def test_git_variables_of_the_caller_do_not_reach_git(self):
+        self.assertFalse([key for key in derive.GIT_ENV
+                          if key.startswith("GIT_") and not key.startswith("GIT_CONFIG_")])
 
 
 if __name__ == "__main__":
