@@ -8,6 +8,7 @@ A Claude Code marketplace holding two plugins of tools copied from the Claude Co
   Its `simplify` reports cleanups unless passed `--fix`.
 
 Each plugin's PROVENANCE.md says where its skills came from: [extract's](plugins/extract/PROVENANCE.md), [ersatz's](plugins/ersatz/PROVENANCE.md).
+[MAINTAINING.md](MAINTAINING.md) says how the text gets from Claude Code to `extract` and on to `ersatz`, and how to bring both to a newer Claude Code.
 
 The `ersatz` plugin moved here from [aunger/dot-and-tilde](https://github.com/aunger/dot-and-tilde), where it was added in [aunger/dot-and-tilde#99](https://github.com/aunger/dot-and-tilde/pull/99).
 
