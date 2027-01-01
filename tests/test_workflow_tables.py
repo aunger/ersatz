@@ -5,9 +5,12 @@ Several of aunger/vcs-automation's label actions read the same table, and each
 workflow passes its own copy as a `with:` input (vcs-automation's README,
 "Label actions"), but for snooze-issues.yml, which takes the defaults of
 vcs-automation's reusable workflow. These tests fail when two copies differ,
-when the orchestrate label protocol's labels are not where vcs-automation's
-README section "The merge gate and orchestrate's labels" puts them, or when the
-vcs-automation pins differ. Adapted from aunger/dot-and-tilde's
+when a plugin in .claude-plugin/marketplace.json has no "plugin: <name>"
+any-file rule in label-by-files.yml, when the any-file labels of
+label-by-files.yml are not kept out of the other tables, when the orchestrate
+label protocol's labels are not where vcs-automation's README section "The
+merge gate and orchestrate's labels" puts them, or when the vcs-automation pins
+differ. Adapted from aunger/dot-and-tilde's
 tests/test_workflow_tables.py; tests/test_orchestrate_config.py checks
 .claude/orchestrate.json.
 
@@ -24,6 +27,7 @@ import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
+MARKETPLACE = os.path.join(ROOT, ".claude-plugin", "marketplace.json")
 
 PROTOCOL_LABELS = {
     "orchestrate",
@@ -160,6 +164,27 @@ class SharedTablesTest(unittest.TestCase):
             lowered(table(name, "exclusive-prefixes")),
             lowered(table(gate, "exclusive-prefixes")),
         )
+
+    def test_every_plugin_has_an_any_file_label(self):
+        with open(MARKETPLACE, encoding="utf-8") as handle:
+            plugins = json.load(handle)["plugins"]
+        rules = table("label-by-files.yml", "rules")
+        rules = {label.lower(): rule for label, rule in rules.items()}
+        for plugin in plugins:
+            with self.subTest(plugin=plugin["name"]):
+                directory = os.path.normpath(plugin["source"]).replace(os.sep, "/")
+                self.assertEqual(
+                    rules.get("plugin: " + plugin["name"].lower()),
+                    {"mode": "any-file", "paths": [directory + "/**"]},
+                )
+
+    def test_any_file_labels_are_kept_out_of_the_other_tables(self):
+        rules = table("label-by-files.yml", "rules")
+        any_file = lowered(label for label, rule in rules.items() if rule["mode"] == "any-file")
+        self.assertTrue(any_file)
+        self.assertEqual(lowered(table("label-by-title.yml", "skip-on-pull-requests")), any_file)
+        excluded = lowered(table("propagate-issue-labels.yml", "excluded-labels"))
+        self.assertLessEqual(any_file, excluded)
 
     def test_snooze_ladder_is_the_shared_default_and_exclusive(self):
         self.assertNotRegex(

@@ -16,11 +16,12 @@ name: Propagate issue labels to linked PR
 # did not change the body.
 #
 # `excluded-labels` are never copied: the orchestrate protocol's six labels,
-# which an issue and its pull request carry separately. `exclusive-sets` and
-# `exclusive-prefixes` are administrative-merge-holds.yml's;
-# tests/test_workflow_tables.py fails when the copies differ. The excluded labels
-# and the sets equal the reusable workflow's defaults, and are given here so that
-# test can check them.
+# which an issue and its pull request carry separately, and the
+# "plugin: ..." labels, which label-by-files.yml decides from the changed
+# files. `exclusive-sets` and `exclusive-prefixes` are
+# administrative-merge-holds.yml's; tests/test_workflow_tables.py fails when the
+# copies differ. The sets equal the reusable workflow's default, and are given
+# here so that test can compare them.
 
 on:
   pull_request:
@@ -42,7 +43,9 @@ jobs:
           "verification needed",
           "verified",
           "changes requested",
-          "changes done"
+          "changes done",
+          "plugin: extracts",
+          "plugin: ersatz"
         ]
       exclusive-sets: |
         [
