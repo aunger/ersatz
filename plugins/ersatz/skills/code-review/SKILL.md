@@ -22,9 +22,10 @@ python3 "${CLAUDE_SKILL_DIR}/render.py" --session-effort=${CLAUDE_EFFORT} -- '<a
   Write any single quote inside it as `'\''`. If that text is empty, leave out
   `-- '<arguments>'`.
 - If you have no Agent tool, add `--no-agent` before `--`.
-- If your instructions state your exact model ID, add `--model=<that ID>`
-  before `--`. Leave the option out if they do not, or if the ID has any
-  character other than letters, digits, `.`, `-`, `_`, `:`, `/`, `[` and `]`.
+- If your instructions state your exact model ID, add `--model='<that ID>'`
+  before `--`, keeping the single quotes. Leave the option out if they do not,
+  or if the ID has any character other than letters, digits, `.`, `-`, `_`,
+  `:`, `/`, `[` and `]`.
 
 Arguments: `$ARGUMENTS`
 
