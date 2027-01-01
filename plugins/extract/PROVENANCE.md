@@ -3,6 +3,42 @@
 Where each member of this plugin came from, and how it differs from the Claude Code built-in it copies.
 [MAINTAINING.md](../../MAINTAINING.md) says how to repeat the capture for a newer Claude Code.
 
+## `simplify`
+
+[`skills/simplify/`](skills/simplify/SKILL.md) copies the built-in `/simplify` skill.
+
+### Source
+
+The same binary as `code-review` below: Claude Code 2.1.358 from npm, SHA-256 `b4867406bbf4053e627d466a46dde08b509962e4f0cd240deefc08ed440617d5`.
+The text was first captured from Claude Code 2.1.340 on 2026-12-09, and 2.1.358 sends the same two texts, byte for byte.
+
+### How it was obtained
+
+The binary holds the skill as fragments that it assembles when the skill runs, not as one text, so the text was captured from the request the binary sends.
+[`tools/capture`](../../tools/capture/) ran `claude -p /simplify` in a scratch git repository with uncommitted changes, with `ANTHROPIC_BASE_URL` pointing at a local stub that recorded each request to the Messages API and answered with a minimal reply.
+The skill's text is the last text block of the user message that request carries.
+
+Two inputs were found to change that text:
+
+- **Whether the Agent tool is available.** With it, the text fans the review out to four agents. With `--disallowedTools Agent`, it does the four angles in one pass itself, and says so in its summary.
+- **Arguments.** Any text after `/simplify` adds a first line, ``Review target: `<arguments>` ``, with the arguments as typed, and the rest of the text is unchanged.
+
+On 2.1.358, four models (`claude-opus-5-6`, `claude-sonnet-5-6`, `claude-fable-5-2` and `claude-haiku-5-5`), the session's effort level, a `gitlab.com` remote and a `REVIEW.md` on the default branch left the text unchanged.
+On 2.1.340, so did permission modes `default`, `acceptEdits`, `plan` and `bypassPermissions`, and removing the Bash tool or the Edit and Write tools.
+Server-side feature flags could not be tested against the stub, so a variant gated by one would not have shown up.
+The `description` in the frontmatter is the built-in's, as the skill listing in the same request gives it.
+
+### How it is kept
+
+`SKILL.md` holds the text sent when the Agent tool is available, above a line, and `single-agent.md` the text sent when it is not.
+[`tests/test_simplify.py`](tests/test_simplify.py) checks both, with and without arguments, against the SHA-256 hashes in `tests/simplify_cases.json`.
+`tools/capture/cases.py drift` runs those cases against a Claude Code binary and reports the ones whose text has changed.
+
+### Modifications
+
+- **Who chooses the text.** Claude Code chooses between the two texts, and adds the first line, before the skill starts. A plugin skill is fixed text, so `SKILL.md` ends with a few lines, below the line and not Claude Code's, that tell an agent without the Agent tool to follow `single-agent.md` instead, and give the arguments.
+- **The skill's name.** The text's first line names the command `/simplify`; the plugin's is `/extract:simplify`.
+
 ## `code-review`
 
 [`skills/code-review/`](skills/code-review/SKILL.md) copies the built-in `/code-review` skill.

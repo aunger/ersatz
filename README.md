@@ -3,7 +3,7 @@
 A Claude Code marketplace holding two plugins of tools copied from the Claude Code harness:
 
 - [`extract`](plugins/extract/README.md) copies built-in tools as closely as a plugin can.
-  Its `code-review` reproduces the built-in's prompt for each run.
+  Its `simplify` is the built-in's text, and its `code-review` reproduces the built-in's prompt for each run.
 - [`ersatz`](plugins/ersatz/README.md) holds lightly modified versions.
   Its `simplify` reports cleanups unless passed `--fix`.
 
