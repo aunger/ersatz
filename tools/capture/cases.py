@@ -25,7 +25,6 @@ skip them. MAINTAINING.md at the repository's root says where this fits.
 """
 
 import argparse
-import collections
 import concurrent.futures
 import difflib
 import hashlib
@@ -56,9 +55,14 @@ def interactive(case):
     return any(case["options"].get(key) for key in ("last_level", "last_max_findings"))
 
 
+def case_key(case):
+    """What makes two cases the same run."""
+    return json.dumps([case["arguments"], case["options"]], sort_keys=True)
+
+
 def run_case(claude, skill, case):
     """Run one case; return it with `text`, or with `error`."""
-    options = {key: value for key, value in case["options"].items() if value is not None}
+    options = dict(case["options"])
     review_md = options.get("review_md")
     name = review_md if review_md in (None, "not followed") else review_md[1]
     with tempfile.TemporaryDirectory() as root:
@@ -95,13 +99,6 @@ def load_render(path):
     return module.render
 
 
-def render_case(render, case):
-    options = dict(case["options"])
-    if isinstance(options.get("review_md"), list):
-        options["review_md"] = tuple(options["review_md"])
-    return render(case["arguments"].split(), **options)
-
-
 def changed_lines(want, got):
     diff = difflib.unified_diff(want.splitlines(), got.splitlines(), lineterm="", n=0)
     return "\n".join(line for line in diff if not line.startswith(("---", "+++", "@@")))
@@ -109,12 +106,12 @@ def changed_lines(want, got):
 
 def compare(render, corpus, out=sys.stdout):
     """Print how render()'s text differs from each captured text; return how many differ."""
-    groups, same = collections.OrderedDict(), 0
+    groups, same = {}, 0
     for case in corpus:
         if "error" in case:
             groups.setdefault("capture failed: " + case["error"], []).append(case)
             continue
-        want = render_case(render, case)
+        want = render(case["arguments"].split(), **case["options"])
         if want == case["text"]:
             same += 1
         else:
@@ -130,9 +127,8 @@ def record(corpus):
     """The captured cases with hashes in place of texts, without repeats or failures."""
     cases, seen = [], set()
     for case in corpus:
-        key = json.dumps([case["arguments"], case["options"]], sort_keys=True)
-        if "text" in case and key not in seen:
-            seen.add(key)
+        if "text" in case and case_key(case) not in seen:
+            seen.add(case_key(case))
             cases.append({"arguments": case["arguments"], "options": case["options"],
                           "sha256": sha256(case["text"])})
     return cases
@@ -146,12 +142,11 @@ def write_cases(cases, out):
 
 def drift(cases, captured, out_dir=None, out=sys.stdout):
     """Report the captured cases whose hash is not the recorded one; return how many."""
-    recorded = {json.dumps([c["arguments"], c["options"]], sort_keys=True): c["sha256"]
-                for c in cases if not interactive(c)}
+    recorded = {case_key(case): case["sha256"] for case in cases}
     changed = 0
     for number, case in enumerate(captured):
         options = case["options"]
-        want = recorded.get(json.dumps([case["arguments"], options], sort_keys=True))
+        want = recorded.get(case_key(case))
         if "error" in case:
             status = "failed: " + case["error"]
         elif want is None:

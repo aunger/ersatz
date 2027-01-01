@@ -36,10 +36,7 @@ with open(os.path.join(HERE, "code_review_cases.json"), encoding="utf-8") as _f:
 
 
 def rendered(case):
-    options = dict(case["options"])
-    if isinstance(options.get("review_md"), list):
-        options["review_md"] = tuple(options["review_md"])
-    return render.render(case["arguments"].split(), **options)
+    return render.render(case["arguments"].split(), **case["options"])
 
 
 class CapturedPrompts(unittest.TestCase):

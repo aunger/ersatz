@@ -7,7 +7,7 @@ have sent to the model is in the recorded requests. Run by hand:
     stub_api.py [--port N] [--out DIR] [--reply TEXT]
 
 It prints the port it listens on, then serves until interrupted. capture.py
-starts one in its own process for each run.
+starts one on a thread of its own for each run.
 """
 
 import argparse
@@ -30,16 +30,15 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def record(self, body):
-        with self.server.lock:
-            self.server.count += 1
-            number = self.server.count
-        request = {"n": number, "method": self.command, "path": self.path,
+        request = {"method": self.command, "path": self.path,
                    "headers": dict(self.headers.items())}
         try:
             request["body"] = json.loads(body) if body else None
         except ValueError:
             request["body_text"] = body.decode("utf-8", "replace")
-        self.server.requests.append(request)
+        with self.server.lock:
+            self.server.requests.append(request)
+            number = request["n"] = len(self.server.requests)
         if self.server.out:
             path = self.server.out / ("%05d.json" % number)
             path.write_text(json.dumps(request, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -58,10 +57,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request = self.record(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
-        path = self.path.split("?")[0]
-        if path.endswith("/count_tokens"):
+        if self.path.split("?")[0].endswith("/count_tokens"):
             return self.send(200, "application/json", b'{"input_tokens":1}')
-        if not path.endswith("/v1/messages"):
+        if not is_messages(request):
             return self.send(404, "application/json", NOT_FOUND)
         body = request.get("body") or {}
         message = {"id": "msg_stub", "type": "message", "role": "assistant",
@@ -98,7 +96,7 @@ def serve(port=0, out=None, reply="ok"):
     """
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.out, server.reply = out, reply
-    server.count, server.requests, server.lock = 0, [], threading.Lock()
+    server.requests, server.lock = [], threading.Lock()
     return server
 
 
