@@ -19,13 +19,11 @@ MAINTAINING.md at the repository's root says where this fits.
 """
 
 import argparse
-import json
 import os
 import pathlib
 import subprocess
 import sys
 import tempfile
-import threading
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import stub_api  # noqa: E402
@@ -40,10 +38,17 @@ GIT_ENV = {
 }
 
 
+GITLAB_URL = "https://gitlab.com/a/b.git"
+# Seconds one run of claude may take.
+TIMEOUT = 300
+
+
 def git(cwd, *args):
-    return subprocess.run(
-        ("git", "-c", "init.defaultObjectFormat=sha1") + args, cwd=cwd, check=True,
-        capture_output=True, text=True, env={**os.environ, **GIT_ENV}).stdout.strip()
+    # Without the caller's GIT_ variables: inside a git hook they name the
+    # repository the hook runs for, and the commands would act on that one.
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    return subprocess.run(("git",) + args, cwd=cwd, check=True, capture_output=True,
+                          text=True, env={**env, **GIT_ENV}).stdout.strip()
 
 
 def make_repository(root, gitlab=False, review_md=None):
@@ -56,7 +61,7 @@ def make_repository(root, gitlab=False, review_md=None):
     """
     repo = os.path.join(root, "repo")
     os.mkdir(repo)
-    git(repo, "init", "-q", "-b", "main")
+    git(repo, "init", "-q", "-b", "main", "--object-format=sha1")
     pathlib.Path(repo, "a.py").write_text('print("a")\n', encoding="utf-8")
     if review_md:
         name = "REVIEW.md" if review_md == "not followed" else review_md
@@ -71,8 +76,10 @@ def make_repository(root, gitlab=False, review_md=None):
         git(repo, "fetch", "-q", "origin")
         git(repo, "remote", "set-head", "origin", "main")
         commit = git(repo, "rev-parse", "origin/HEAD")
+        if gitlab:
+            git(repo, "remote", "set-url", "origin", GITLAB_URL)
     elif gitlab:
-        git(repo, "remote", "add", "origin", "https://gitlab.com/a/b.git")
+        git(repo, "remote", "add", "origin", GITLAB_URL)
     with open(os.path.join(repo, "a.py"), "a", encoding="utf-8") as f:
         f.write('print("b")\n')
     return repo, commit
@@ -86,13 +93,20 @@ def skill_text(request):
     return [block["text"] for block in content if block.get("type") == "text"][-1]
 
 
-def run(claude, prompt, cwd, agent=True, effort=None, model=None, reply="ok", timeout=300):
+def run(claude, prompt, cwd, agent=True, effort=None, model=None, reply="ok", dump=None):
     """Run one prompt through `claude -p` against the stub.
 
-    Returns the Messages requests Claude Code made and what it printed.
+    Returns the Messages requests Claude Code made and what it printed. With
+    `dump`, the stub writes every request it gets to that directory as it
+    arrives, so they are there even when the run fails.
     """
-    server = stub_api.serve(reply=reply)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    # claude runs in `cwd`, where a relative path to it would not be found.
+    if os.sep in claude:
+        claude = os.path.abspath(claude)
+    if dump:
+        os.makedirs(dump, exist_ok=True)
+    server = stub_api.serve(out=dump and pathlib.Path(dump), reply=reply)
+    stub_api.start(server)
     try:
         with tempfile.TemporaryDirectory() as home:
             # Nothing of the caller's environment but PATH reaches claude: a
@@ -112,14 +126,27 @@ def run(claude, prompt, cwd, agent=True, effort=None, model=None, reply="ok", ti
                 command += ["--model", model]
             command += ["-p", prompt]
             done = subprocess.run(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                                  capture_output=True, text=True, timeout=timeout)
+                                  capture_output=True, text=True, timeout=TIMEOUT)
             if done.returncode:
                 raise RuntimeError("claude exited with %d: %s"
                                    % (done.returncode, (done.stderr or done.stdout)[-2000:]))
     finally:
         server.shutdown()
         server.server_close()
-    return [r for r in server.requests if stub_api.is_messages(r)], done.stdout
+    requests = [r for r in server.requests if stub_api.is_messages(r)]
+    if not requests:
+        raise RuntimeError("claude made no request to the Messages API")
+    return requests, done.stdout
+
+
+def run_in_scratch(claude, prompt, gitlab=False, review_md=None, **options):
+    """run() in a new scratch repository: make_repository() takes gitlab and review_md.
+
+    Returns run()'s two values and make_repository()'s commit.
+    """
+    with tempfile.TemporaryDirectory() as root:
+        repo, commit = make_repository(root, gitlab=gitlab, review_md=review_md)
+        return run(claude, prompt, repo, **options) + (commit,)
 
 
 def main(argv):
@@ -133,21 +160,17 @@ def main(argv):
     parser.add_argument("--review-md-not-followed", action="store_true",
                         help="commit a REVIEW.md where git does not know origin's default branch")
     parser.add_argument("--reply", help="answer with this text, and write what claude prints to standard error")
-    parser.add_argument("--dump", metavar="DIR", help="also write every recorded request here as JSON")
+    parser.add_argument("--dump", metavar="DIR", help="also write every request the stub gets here as JSON")
     parser.add_argument("prompt")
     options = parser.parse_args(argv)
     review_md = "not followed" if options.review_md_not_followed else options.review_md
-    with tempfile.TemporaryDirectory() as root:
-        repo, _ = make_repository(root, gitlab=options.gitlab, review_md=review_md)
-        requests, printed = run(options.claude, options.prompt, repo, agent=not options.no_agent,
-                                effort=options.effort, model=options.model, reply=options.reply or "ok")
-    if options.dump:
-        os.makedirs(options.dump, exist_ok=True)
-        for number, request in enumerate(requests, 1):
-            with open(os.path.join(options.dump, "%05d.json" % number), "w", encoding="utf-8") as f:
-                json.dump(request, f, indent=1, ensure_ascii=False)
-    if not requests:
-        sys.exit("no request was recorded")
+    try:
+        requests, printed, _ = run_in_scratch(
+            options.claude, options.prompt, gitlab=options.gitlab, review_md=review_md,
+            agent=not options.no_agent, effort=options.effort, model=options.model,
+            reply=options.reply or "ok", dump=options.dump)
+    except (RuntimeError, OSError) as error:
+        sys.exit(str(error))
     if options.reply:
         sys.stderr.write(printed)
     sys.stdout.write(skill_text(requests[-1]))

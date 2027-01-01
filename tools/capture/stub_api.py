@@ -100,6 +100,14 @@ def serve(port=0, out=None, reply="ok"):
     return server
 
 
+def start(server):
+    """Serve on a thread of its own, until the server's shutdown() is called."""
+    # serve_forever() polls for the shutdown twice a second unless told
+    # otherwise, and each shutdown() would wait for the next poll.
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01},
+                     daemon=True).start()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--port", type=int, default=0, help="0, the default, picks a free port")

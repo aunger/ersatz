@@ -10,10 +10,10 @@ import json
 import os
 import sys
 import tempfile
-import threading
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "tools", "capture"))
@@ -28,7 +28,7 @@ class StubApi(unittest.TestCase):
         self.addCleanup(self._dir.cleanup)
         self.out = stub_api.pathlib.Path(self._dir.name)
         self.server = stub_api.serve(out=self.out, reply="hello")
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        stub_api.start(self.server)
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.url = "http://127.0.0.1:%d" % self.server.server_address[1]
@@ -99,6 +99,64 @@ class ScratchRepository(unittest.TestCase):
         repo, _ = self.make(gitlab=True)
         self.assertEqual(capture.git(repo, "remote", "get-url", "origin"), "https://gitlab.com/a/b.git")
 
+    def test_gitlab_origin_with_review_md_on_the_default_branch(self):
+        repo, commit = self.make(gitlab=True, review_md="REVIEW.md")
+        self.assertEqual(capture.git(repo, "remote", "get-url", "origin"), "https://gitlab.com/a/b.git")
+        self.assertEqual(capture.git(repo, "rev-parse", "refs/remotes/origin/HEAD"), commit)
+
+    def test_the_callers_git_variables_and_default_format_are_left_out(self):
+        with tempfile.TemporaryDirectory() as elsewhere, mock.patch.dict(os.environ, {
+                "GIT_DIR": elsewhere, "GIT_INDEX_FILE": os.path.join(elsewhere, "index"),
+                "GIT_DEFAULT_HASH": "sha256"}):
+            _, commit = self.make(review_md="REVIEW.md")
+            self.assertEqual(os.listdir(elsewhere), [])
+        self.assertEqual(commit, "81d988fc9dc41b427b1aa08f860612cc246dd7ca")
+
+
+class Run(unittest.TestCase):
+    """capture.run() with a stand-in for claude that makes one request and prints the reply."""
+
+    CLAUDE = """#!%s
+import json, os, sys, urllib.request
+if "--silent" in sys.argv:
+    sys.exit(0)
+body = {"model": "m", "messages": [{"role": "user", "content": " ".join(sys.argv[1:])}]}
+request = urllib.request.Request(
+    os.environ["ANTHROPIC_BASE_URL"] + "/v1/messages", data=json.dumps(body).encode())
+print(json.load(urllib.request.urlopen(request))["content"][0]["text"])
+sys.exit(3 if "--fail" in sys.argv else 0)
+""" % sys.executable
+
+    def setUp(self):
+        self._dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dir.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self._dir.name)
+        os.mkdir("bin")
+        with open("bin/claude", "w", encoding="utf-8") as f:
+            f.write(self.CLAUDE)
+        os.chmod("bin/claude", 0o755)
+
+    def test_a_relative_path_to_claude_runs_in_the_scratch_repository(self):
+        requests, printed, commit = capture.run_in_scratch(
+            "bin/claude", "/x y", review_md="REVIEW.md", agent=False, model="m2", reply="pong")
+        self.assertEqual(capture.skill_text(requests[-1]), "--disallowedTools=Agent --model m2 -p /x y")
+        self.assertEqual(printed, "pong\n")
+        self.assertEqual(commit, "81d988fc9dc41b427b1aa08f860612cc246dd7ca")
+
+    def test_a_run_without_a_request_or_with_a_failure_raises(self):
+        with self.assertRaisesRegex(RuntimeError, "made no request"):
+            capture.run_in_scratch("bin/claude", "--silent")
+        with self.assertRaisesRegex(RuntimeError, "exited with 3"):
+            capture.run_in_scratch("bin/claude", "--fail", dump="dump")
+        self.assertEqual(os.listdir("dump"), ["00001.json"])
+
+    def test_a_case_that_cannot_run_is_returned_with_its_error(self):
+        case = {"arguments": "a", "options": {"model": "m"}}
+        self.assertIn("No such file", cases.run_case("bin/missing", "x", case)["error"])
+        self.assertEqual(cases.run_case("bin/claude", "x", case),
+                         {"arguments": "a", "options": {"model": "m"}, "text": "--model m -p /x a"})
+
 
 class SkillText(unittest.TestCase):
     def test_the_last_text_block_of_the_first_message(self):
@@ -139,6 +197,11 @@ class Cases(unittest.TestCase):
         self.assertEqual([c["arguments"] for c in recorded], ["a b", "a b", "c"])
         self.assertEqual(recorded[0]["sha256"], cases.sha256("a b"))
         self.assertNotIn("text", recorded[0])
+
+    def test_record_keeps_recorded_interactive_cases_and_no_others(self):
+        old = [{"arguments": "", "options": {"last_level": "low"}, "sha256": "0", "captured": "1.0"},
+               {"arguments": "gone", "options": {}, "sha256": "1"}]
+        self.assertEqual(cases.record(self.CORPUS + old)[3:], old[:1])
 
     def test_written_cases_read_back(self):
         out = io.StringIO()

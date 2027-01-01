@@ -13,8 +13,9 @@ A recorded case also has `sha256`, the hash of the text Claude Code sent.
     cases.py compare RENDER.py CORPUS.json...
         For code-review: render each captured case with RENDER.py's render()
         and print the differences, grouped, most common first.
-    cases.py record CORPUS.json... > CASES.json
-        Write the captured cases with hashes in place of their texts.
+    cases.py record CORPUS.json... [OLD_CASES.json] > CASES.json
+        Write the captured cases with hashes in place of their texts. The
+        interactive cases of a cases file named with them are kept as they are.
     cases.py drift --claude PATH --skill NAME [--jobs N] [--out DIR] CASES.json
         Run each recorded case and report the ones whose text no longer has
         the recorded hash. With --out, write those texts there.
@@ -33,7 +34,6 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import capture  # noqa: E402
@@ -65,20 +65,16 @@ def run_case(claude, skill, case):
     options = dict(case["options"])
     review_md = options.get("review_md")
     name = review_md if review_md in (None, "not followed") else review_md[1]
-    with tempfile.TemporaryDirectory() as root:
-        repo, commit = capture.make_repository(
-            root, gitlab=bool(options.get("gitlab_repo")), review_md=name)
-        if commit:
-            options["review_md"] = [commit, name]
-        prompt = ("/%s %s" % (skill, case["arguments"])).strip()
-        try:
-            requests, _ = capture.run(
-                claude, prompt, repo, agent=options.get("agent", True),
-                effort=options.get("session_effort"), model=options.get("model"))
-            if not requests:
-                raise RuntimeError("no request was recorded")
-        except (RuntimeError, subprocess.TimeoutExpired) as error:
-            return {"arguments": case["arguments"], "options": options, "error": str(error)[-500:]}
+    try:
+        requests, _, commit = capture.run_in_scratch(
+            claude, ("/%s %s" % (skill, case["arguments"])).strip(),
+            gitlab=bool(options.get("gitlab_repo")), review_md=name,
+            agent=options.get("agent", True), effort=options.get("session_effort"),
+            model=options.get("model"))
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as error:
+        return {"arguments": case["arguments"], "options": options, "error": str(error)[-500:]}
+    if commit:
+        options["review_md"] = [commit, name]
     # The model Claude Code sent stands in for an alias such as "opus".
     if "model" in options:
         options["model"] = requests[-1]["body"].get("model", options["model"])
@@ -124,13 +120,22 @@ def compare(render, corpus, out=sys.stdout):
 
 
 def record(corpus):
-    """The captured cases with hashes in place of texts, without repeats or failures."""
+    """The captured cases with hashes in place of texts, without repeats or failures.
+
+    A recorded interactive case is kept as it is, since no capture replaces it.
+    """
     cases, seen = [], set()
     for case in corpus:
-        if "text" in case and case_key(case) not in seen:
+        if "text" in case:
+            recorded = {"arguments": case["arguments"], "options": case["options"],
+                        "sha256": sha256(case["text"])}
+        elif "sha256" in case and interactive(case):
+            recorded = case
+        else:
+            continue
+        if case_key(case) not in seen:
             seen.add(case_key(case))
-            cases.append({"arguments": case["arguments"], "options": case["options"],
-                          "sha256": sha256(case["text"])})
+            cases.append(recorded)
     return cases
 
 
