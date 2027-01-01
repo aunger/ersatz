@@ -104,12 +104,64 @@ class Model(unittest.TestCase):
                 self.assertFalse(render.hides_findings(model))
 
 
+class OwnAddress(unittest.TestCase):
+    """Which web addresses are inside the origin's repository, as Claude Code 2.1.358 had it."""
+
+    def test_origins_it_reads(self):
+        for origin, start in (
+                ("https://github.com/a/b.git", "github.com/a/b/"),
+                ("https://github.com/a/b", "github.com/a/b/"),
+                ("http://user:token@GitHub.com/A/b.git/", "github.com/a/b/"),
+                ("https://github.com:443/a/b.git", "github.com:443/a/b/"),
+                ("https://www.github.com/a/b.git", "www.github.com/a/b/"),
+                ("git@github.com:a/b.git", "github.com/a/b/"),
+                ("ssh://git@github.com:22/a/b.git", "github.com/a/b/"),
+                ("ssh://github.com/a/b.git", "github.com/a/b/"),
+                ("git://github.com:9418/a/b.git", "github.com/a/b/"),
+                ("https://github.com/a/b.git.git", "github.com/a/b.git/"),
+                ("https://github.com/a/b.GIT", "github.com/a/b.git/"),
+                ("https://ghe.example.com/a/b.git", "ghe.example.com/a/b/")):
+            with self.subTest(origin=origin):
+                self.assertEqual(render.own_address(origin, False), start)
+
+    def test_origins_it_does_not_read(self):
+        for origin in (None, "", "/srv/git/b.git", "github.com:a/b.git", "foo@github.com:a/b.git",
+                       "git@github.com:/a/b.git", "git+ssh://git@github.com/a/b.git",
+                       "https://github.com/a.git", "https://github.com/a//b.git",
+                       "https://github.com/a/b/c.git", "https://gitlab.example.com/g/s/p.git"):
+            with self.subTest(origin=origin):
+                self.assertIsNone(render.own_address(origin, False))
+
+    def test_a_gitlab_com_project_may_sit_in_groups(self):
+        self.assertEqual(render.own_address("https://gitlab.com/g/s/p.git", True), "gitlab.com/g/s/p/")
+        self.assertEqual(render.own_address("git@GitLab.com:g/s.git", True), "gitlab.com/g/s/")
+
+    def test_review_md_stays_for_an_address_in_the_repository(self):
+        def has_section(target, origin):
+            text = render.render([target], review_md=("c0ffee", "REVIEW.md"), origin=origin)
+            return "## REVIEW.md" in text
+        origin = "git@github.com:a/b.git"
+        for target in ("https://github.com/a/b/pull/3", "HTTP://GitHub.com/A/B/pull/3/files",
+                       "https://github.com/a/b/issues/3", "https://github.com/a/b/"):
+            with self.subTest(target=target):
+                self.assertTrue(has_section(target, origin))
+        for target in ("https://github.com/a/b", "https://github.com/a/bb/pull/3",
+                       "https://github.com/x/y/pull/3", "https://www.github.com/a/b/pull/3",
+                       "https://u@github.com/a/b/pull/3", "https://example.com/a/b/pull/3"):
+            with self.subTest(target=target):
+                self.assertFalse(has_section(target, origin))
+        self.assertFalse(has_section("https://github.com/a/b/pull/3", None))
+
+
 class Repository(unittest.TestCase):
     def setUp(self):
-        # Keep the developer's git settings, such as commit signing or hooks,
-        # out of the scratch repositories.
+        # Keep the developer's git settings, such as commit signing, hooks or
+        # rewritten URLs, out of the scratch repositories, and with them the
+        # GIT_ variables a git hook sets, which name the hook's repository.
+        kept = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
         environment = mock.patch.dict(
-            os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+            os.environ, {**kept, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"},
+            clear=True)
         environment.start()
         self.addCleanup(environment.stop)
         self._dir = tempfile.TemporaryDirectory()
@@ -174,6 +226,13 @@ class Repository(unittest.TestCase):
         self.assertTrue(render.inspect_repository()[0])
         self.git("remote", "add", "origin", "https://github.com/a/b.git")
         self.assertFalse(render.inspect_repository()[0])
+
+    def test_origin_url_is_origins_or_else_the_first_remotes(self):
+        self.assertIsNone(render.origin_url())
+        self.git("remote", "add", "upstream", "https://github.com/u/p.git")
+        self.assertEqual(render.origin_url(), "https://github.com/u/p.git")
+        self.git("remote", "add", "origin", "git@github.com:a/b.git")
+        self.assertEqual(render.origin_url(), "git@github.com:a/b.git")
 
     def test_review_md_on_the_default_branch_is_followed(self):
         self.commit("ReView.md", "rules\n")

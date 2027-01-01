@@ -116,7 +116,7 @@ python3 tools/capture/capture.py --claude "$claude" --model claude-opus-5-6 --gi
 `npm ci` there installs the version CI validates with.
 Install any other version beside it with `npm install --prefix <directory> @anthropic-ai/claude-code@<version>`.
 
-What a capture can vary: the prompt, the model, the session's effort level, whether the Agent tool is available, a `gitlab.com` origin, and a `REVIEW.md` on the default branch or off it.
+What a capture can vary: the prompt, the model, the session's effort level, whether the Agent tool is available, the origin remote's URL, and a `REVIEW.md` on the default branch or off it.
 `capture.py --reply` makes the stub answer with a given text and shows what Claude Code prints, which is how to see what the harness does to a skill's reply.
 `--dump` keeps every request the stub gets, whole, for reading the system prompt, the tool list and the skill listing, and keeps them when the run fails.
 
@@ -210,7 +210,7 @@ Each prints the cases whose text no longer has the recorded hash, then a count, 
 
 Each Monday, Dependabot proposes a bump of the Claude Code version that `tests/claude-code` pins, once a release is three days old, and that pull request is the signal to run the check: the pin went 2.1.346, 351, 352, 358 in December 2026.
 CI does not run the check yet.
-On 2027-01-01 the two commands ran Claude Code 1,204 times in about a minute, eight at a time on four cores, so a job on that pull request, or a scheduled one that opens an issue, is affordable; neither has been written.
+On 2027-01-01 the two commands ran Claude Code 1,765 times in about a minute and a half, eight at a time on four cores, so a job on that pull request, or a scheduled one that opens an issue, is affordable; neither has been written.
 Until one is, the copies can fall behind without any test failing, since the tests compare the copies with the recorded hashes, not with a binary.
 
 ## Known gaps
@@ -236,6 +236,12 @@ From the commits, pull requests and issues listed under History.
   Each of those fixes came with the captured cases that failed without it.
 - **One input at a time misses interactions.**
   See step 5 of the re-baseline.
+- **A capture shows only what its scratch repository lets it.**
+  Every scratch repository had a local origin or gitlab.com's, never both a real-looking origin and a `REVIEW.md`, so for three weeks, and through two rounds of captures, the copy held the rule that a web address as a target always drops `REVIEW.md`.
+  The built-in keeps it for an address in the origin's own repository, which showed the first time a repository had both, and the same runs showed that `github.com` in a pull request's URL is matched in any letter case and with a port.
+  When a rule is stated as "always", ask which input the captures never varied.
+- **Have the copies review the work.**
+  Running `ersatz`'s `simplify` and `code-review` on the pull request that added this document found the relative-path failure in the capture tools, the git variables a hook leaks into them, and, by way of the mislabeled GitLab case, the `REVIEW.md` rule above.
 - **Check the tools before trusting a difference.**
   See step 2.
 - **The harness does things a prompt cannot.**

@@ -90,10 +90,10 @@ FIX_ONLY = (
 )
 
 GITHUB_COM_PULL = re.compile(
-    r"^https?://((?:www\.)?github\.com)/([^/\s]+)/([^/\s]+)/pull/([0-9]+)(?:[/?#].*)?$"
+    r"^https?://((?i:(?:www\.)?github\.com)(?::[0-9]+)?)/([^/\s]+)/([^/\s]+)/pull/([0-9]+)(?:[/?#].*)?$"
 )
 OTHER_HOST_PULL = re.compile(
-    r"^https?://([^/\s]+)/([^/\s]+)/([^/\s]+)/pull/([0-9]+)(?:[/?#].*)?$"
+    r"^https?://([^/\s:]+(?::[0-9]+)?)/([^/\s]+)/([^/\s]+)/pull/([0-9]+)(?:[/?#].*)?$"
 )
 GITLAB_MERGE_REQUEST = re.compile(
     r"^(https?://[^/\s]+/[^?#\s]+?)/-/merge_requests/([0-9]+)(?:[/?#].*)?$"
@@ -108,6 +108,14 @@ GITLAB_COM_REMOTE = re.compile(
 
 # A version after the model's family: a major number, then a minor one of one
 # or two digits. More digits are a date, as in claude-opus-5-20270101.
+# The three forms of origin URL from which the built-in works out which web
+# addresses are this repository's own. An http or https URL keeps its port as
+# part of the host; an ssh or git URL loses it.
+OWN_REMOTES = (
+    re.compile(r"^https?://(?:[^@/]*@)?([^/@]+)/(.+)$"),
+    re.compile(r"^(?:ssh|git)://(?:[^@/]*@)?([^/:@]+)(?::[0-9]+)?/(.+)$"),
+    re.compile(r"^git@([^/:]+):(.+)$"),
+)
 OPUS = re.compile(r"claude-opus-([0-9]+)(?:[-.]([0-9]{1,2})(?![0-9]))?")
 
 
@@ -303,13 +311,32 @@ def limit_values(body, limit):
     return values
 
 
-def render(words, agent=True, session_effort=None, last_level=None,
-           last_max_findings=None, gitlab_repo=False, review_md=None, model=None):
+def own_address(origin, gitlab_repo):
+    """How every web address in the origin's repository starts, or None.
+
+    In lower case and without its scheme, such as "github.com/owner/name/".
+    The built-in takes a repository to be an owner and a name, and on
+    gitlab.com any number of groups before the name.
+    """
+    match = next(filter(None, (form.match(origin or "") for form in OWN_REMOTES)), None)
+    if not match:
+        return None
+    host, path = match.groups()
+    path = path[:-1] if path.endswith("/") else path
+    path = path[:-len(".git")] if path.endswith(".git") else path
+    names = path.split("/")
+    if "" in names or len(names) < 2 or (len(names) > 2 and not gitlab_repo):
+        return None
+    return ("%s/%s/" % (host, path)).lower()
+
+
+def render(words, agent=True, session_effort=None, last_level=None, last_max_findings=None,
+           gitlab_repo=False, review_md=None, model=None, origin=None):
     """Return the instructions for one run.
 
     review_md is None, "not followed", or (commit, file name) for a REVIEW.md
-    on the default branch. model is the reviewer's model ID, if known.
-    Raises NotReproduced for `--stack`.
+    on the default branch. model is the reviewer's model ID, if known, and
+    origin the URL of the origin remote. Raises NotReproduced for `--stack`.
     """
     typed = parse_arguments(words)
     if typed.stack:
@@ -363,11 +390,15 @@ def render(words, agent=True, session_effort=None, last_level=None,
     if filters and not target:
         out += NO_DIFF_READ + "\n"
 
-    # A REVIEW.md belongs to this checkout. The built-in leaves it out
-    # whenever the target starts with a web address, in any letter case,
-    # whether or not that address names a pull or merge request.
+    # A REVIEW.md belongs to this checkout. The built-in leaves it out when
+    # the target starts with a web address, in any letter case, that is not
+    # inside the origin's repository, whether or not that address names a
+    # pull or merge request.
     web_address = re.match(r"https?://", target, re.IGNORECASE)
-    if review_md and not web_address:
+    own = own_address(origin, gitlab_repo)
+    elsewhere = web_address and not (
+        own and target[web_address.end():].lower().startswith(own))
+    if review_md and not elsewhere:
         if review_md == "not followed":
             out += "\n" + part("review-md-not-followed") + "\n"
         else:
@@ -406,11 +437,16 @@ def root_review_md(commit):
     return None
 
 
-def inspect_repository():
-    """Read what the instructions depend on from the repository in the current directory."""
+def origin_url():
+    """The URL of origin, or of the first remote where there is no origin, or None."""
     remotes = (git("remote") or "").split()
     remote = "origin" if "origin" in remotes else (remotes[0] if remotes else None)
-    url = git("remote", "get-url", remote) if remote else None
+    return git("remote", "get-url", remote) if remote else None
+
+
+def inspect_repository():
+    """Read what the instructions depend on from the repository in the current directory."""
+    url = origin_url()
     gitlab_repo = bool(url and GITLAB_COM_REMOTE.match(url))
 
     review_md = None
@@ -437,10 +473,11 @@ def main(argv):
     options = parser.parse_args(argv)
     words = " ".join(options.arguments).split()
     gitlab_repo, review_md = (False, None) if options.no_git else inspect_repository()
+    origin = None if options.no_git else origin_url()
     try:
         text = render(
             words, agent=not options.no_agent, session_effort=options.session_effort,
-            gitlab_repo=gitlab_repo, review_md=review_md, model=options.model)
+            gitlab_repo=gitlab_repo, review_md=review_md, model=options.model, origin=origin)
     except NotReproduced as error:
         sys.exit("render.py: %s" % error)
     sys.stdout.write(text)

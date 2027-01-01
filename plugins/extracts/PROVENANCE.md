@@ -64,6 +64,7 @@ The prompt is the last text block of the first user message of that request.
 - **2.1.358:** the tools first repeated the 207 runs of 2.1.340 that need no interactive session on the 2.1.340 binary, and every one matched its recorded hash.
   On 2.1.358, 190 of those 207 sent a different text with the default model.
   The inputs behind the differences were then varied together, not one at a time, over 1,102 distinct runs on five models.
+  A review of this copy then led to about 2,600 more runs, with the origin remote's URL as a new input, of which 561 are kept as cases.
 
 The built-in runs as a forked `general-purpose` subagent, and sets that subagent's reasoning effort to the review's level.
 Its prompt was found to depend on:
@@ -85,9 +86,13 @@ Its prompt was found to depend on:
   `--no-post` and `--stack` are taken out of the arguments without a note (see below for `--stack`).
 - **The target**, which is everything else typed, with any backtick removed, and a leading `#` and the spaces after it.
   A number, `#`number or `!`number, or the URL of a GitHub pull request, a pull request on another GitHub host or a GitLab merge request, as its first word adds instructions for fetching that diff.
+  A pull request URL is github.com's when its host is `github.com` or `www.github.com` in any letter case, with or without a port; a host that ends in `:` with no port makes the word an ordinary target.
   Any other target adds instructions for reading a branch, tag, commit or range that is not checked out, unless `--fix` is passed.
 - **The repository**: a remote on `gitlab.com` or `www.gitlab.com` (`origin`, or the first remote without one; an `http`, `https`, `ssh` or `git` URL with any user and port, or a `git@` address, as `render.py` describes) turns a bare number into a merge request and `--comment` into a GitLab note, which names the target's first word when that word is only letters, digits, `.`, `_`, `/` and `-` and starts with a letter or digit; a `REVIEW.md` at the root of origin's default branch, in any letter case, adds a section telling the reviewer to read it, and one committed where git does not know origin's default branch adds a note that it is not followed.
-  A target that starts with `http://` or `https://`, in any letter case, takes the `REVIEW.md` section away, even an address that names no pull or merge request, and gets the GitHub form of `--comment` unless it names a merge request.
+  A target that starts with `http://` or `https://`, in any letter case, gets the GitHub form of `--comment` unless it names a merge request.
+  It also takes the `REVIEW.md` section and note away, even an address that names no pull or merge request, unless the address is inside the origin's own repository: after its scheme it starts, in any letter case, with the origin's host, path and a `/`.
+  The origin counts when it is an `http`, `https`, `ssh` or `git` URL or a `git@` address whose path, less one closing `/` and one `.git`, is an owner and a name, or on gitlab.com any number of groups and a name.
+  An `http` or `https` origin keeps its port as part of the host, and an `ssh` or `git` one loses it.
 
 The feature flags cached in a signed-in session against none, and `-p` against an interactive session, left the text of 2.1.340 unchanged, except that every run after the first in one interactive session ended with one more newline.
 Neither was tried again on 2.1.358.
@@ -116,6 +121,9 @@ Four things the built-in does are not in its prompt, so no copy of the prompt ca
 - **Models without a level.**
   `claude-opus-4-5` got the `high` text for `xhigh` and `max`.
   `render.py` gives each level its own text whatever the model.
+- **Which remote counts as the origin for a web address.**
+  Only a remote named `origin` was tried. `render.py` falls back to the first remote, as it does when it looks for gitlab.com, which is a guess.
+  Origins were tried on github.com, gitlab.com and two invented hosts; upper-case schemes and other odd forms were not.
 - **Which models have findings hidden.**
   The rule above fits the 50 or so model names tried, real and invented, and is a guess beyond them.
 - **Other output formats.**
