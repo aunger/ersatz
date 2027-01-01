@@ -2,12 +2,12 @@
 """The code-review skill's render.py prints what Claude Code's /code-review sends.
 
 code_review_cases.json lists runs of the built-in /code-review in Claude Code
-2.1.340: the arguments typed, what else the prompt depended on, and the
-SHA-256 of the prompt it sent (PROVENANCE.md in the plugin root says how they
-were captured). The first test renders each one and compares hashes, so a
-change to render.py or to a file in parts/ that alters any captured prompt
-fails here. The hashes stand in for the prompts so that the text is kept once,
-in parts/.
+2.1.358, and a few of 2.1.340 marked "captured": the arguments typed, what
+else the prompt depended on, and the SHA-256 of the prompt it sent
+(PROVENANCE.md in the plugin root says how they were captured). The first test
+renders each one and compares hashes, so a change to render.py or to a file in
+parts/ that alters any captured prompt fails here. The hashes stand in for the
+prompts so that the text is kept once, in parts/.
 
 The other tests cover what the cases cannot: reading the repository in the
 current directory, and the command line.
@@ -59,12 +59,109 @@ class CapturedPrompts(unittest.TestCase):
         self.assertEqual(used, set(os.listdir(render.PARTS)))
 
 
+class Arguments(unittest.TestCase):
+    def test_stack_is_refused(self):
+        for arguments in ("--stack", "low --stack a.py", "--fix --stack"):
+            with self.subTest(arguments=arguments):
+                with self.assertRaises(render.NotReproduced):
+                    render.render(arguments.split())
+
+    def test_flags_are_taken_out_of_the_target(self):
+        typed = render.parse_arguments(
+            "High --include-nits a.py --no-post --include-pre-existing --post b.py".split())
+        self.assertEqual((typed.level, typed.target), ("high", "a.py b.py"))
+        self.assertTrue(typed.nits and typed.pre_existing and typed.post and typed.no_post)
+        self.assertFalse(typed.fix or typed.comment or typed.stack or typed.ultra)
+
+    def test_a_flag_in_another_form_is_part_of_the_target(self):
+        for word in ("--FIX", "--include-nits=1", "--stack=1", "-fix"):
+            with self.subTest(word=word):
+                typed = render.parse_arguments([word])
+                self.assertEqual(typed.target, word)
+                self.assertFalse(typed.fix or typed.nits or typed.stack)
+
+
+class Model(unittest.TestCase):
+    """hides_findings() against model names tried on Claude Code 2.1.358."""
+
+    def test_models_whose_findings_are_hidden(self):
+        for model in ("claude-fable-5-2", "claude-fable-5", "claude-fable-4-9", "claude-fable-6-0",
+                      "claude-opus-5-5", "claude-opus-5-6", "claude-opus-5-7", "claude-opus-5-10",
+                      "claude-opus-6", "claude-opus-6-0", "claude-opus-10-1", "claude-opus-55",
+                      "claude-opus-5.6", "claude-opus-5-5-20261001", "claude-opus-5-5-fast",
+                      "us.anthropic.claude-opus-5-6-v1:0", "anthropic/claude-opus-5-6",
+                      "CLAUDE-OPUS-5-6"):
+            with self.subTest(model=model):
+                self.assertTrue(render.hides_findings(model))
+
+    def test_models_whose_findings_are_not(self):
+        for model in (None, "", "claude-opus-5-4", "claude-opus-5-0", "claude-opus-5",
+                      "claude-opus-4-9", "claude-opus-4-8", "claude-opus-5-20270101",
+                      "claude-3-opus-20240229", "claude-5-6-opus", "opus-5-6", "my-fable-proxy",
+                      "claude-mythos-5-2", "mythos", "claude-sonnet-5-6", "claude-sonnet-6-0",
+                      "claude-haiku-5-5", "gpt-5"):
+            with self.subTest(model=model):
+                self.assertFalse(render.hides_findings(model))
+
+
+class OwnAddress(unittest.TestCase):
+    """Which web addresses are inside the origin's repository, as Claude Code 2.1.358 had it."""
+
+    def test_origins_it_reads(self):
+        for origin, start in (
+                ("https://github.com/a/b.git", "github.com/a/b/"),
+                ("https://github.com/a/b", "github.com/a/b/"),
+                ("http://user:token@GitHub.com/A/b.git/", "github.com/a/b/"),
+                ("https://github.com:443/a/b.git", "github.com:443/a/b/"),
+                ("https://www.github.com/a/b.git", "www.github.com/a/b/"),
+                ("git@github.com:a/b.git", "github.com/a/b/"),
+                ("ssh://git@github.com:22/a/b.git", "github.com/a/b/"),
+                ("ssh://github.com/a/b.git", "github.com/a/b/"),
+                ("git://github.com:9418/a/b.git", "github.com/a/b/"),
+                ("https://github.com/a/b.git.git", "github.com/a/b.git/"),
+                ("https://github.com/a/b.GIT", "github.com/a/b.git/"),
+                ("https://ghe.example.com/a/b.git", "ghe.example.com/a/b/")):
+            with self.subTest(origin=origin):
+                self.assertEqual(render.own_address(origin, False), start)
+
+    def test_origins_it_does_not_read(self):
+        for origin in (None, "", "/srv/git/b.git", "github.com:a/b.git", "foo@github.com:a/b.git",
+                       "git@github.com:/a/b.git", "git+ssh://git@github.com/a/b.git",
+                       "https://github.com/a.git", "https://github.com/a//b.git",
+                       "https://github.com/a/b/c.git", "https://gitlab.example.com/g/s/p.git"):
+            with self.subTest(origin=origin):
+                self.assertIsNone(render.own_address(origin, False))
+
+    def test_a_gitlab_com_project_may_sit_in_groups(self):
+        self.assertEqual(render.own_address("https://gitlab.com/g/s/p.git", True), "gitlab.com/g/s/p/")
+        self.assertEqual(render.own_address("git@GitLab.com:g/s.git", True), "gitlab.com/g/s/")
+
+    def test_review_md_stays_for_an_address_in_the_repository(self):
+        def has_section(target, origin):
+            text = render.render([target], review_md=("c0ffee", "REVIEW.md"), origin=origin)
+            return "## REVIEW.md" in text
+        origin = "git@github.com:a/b.git"
+        for target in ("https://github.com/a/b/pull/3", "HTTP://GitHub.com/A/B/pull/3/files",
+                       "https://github.com/a/b/issues/3", "https://github.com/a/b/"):
+            with self.subTest(target=target):
+                self.assertTrue(has_section(target, origin))
+        for target in ("https://github.com/a/b", "https://github.com/a/bb/pull/3",
+                       "https://github.com/x/y/pull/3", "https://www.github.com/a/b/pull/3",
+                       "https://u@github.com/a/b/pull/3", "https://example.com/a/b/pull/3"):
+            with self.subTest(target=target):
+                self.assertFalse(has_section(target, origin))
+        self.assertFalse(has_section("https://github.com/a/b/pull/3", None))
+
+
 class Repository(unittest.TestCase):
     def setUp(self):
-        # Keep the developer's git settings, such as commit signing or hooks,
-        # out of the scratch repositories.
+        # Keep the developer's git settings, such as commit signing, hooks or
+        # rewritten URLs, out of the scratch repositories, and with them the
+        # GIT_ variables a git hook sets, which name the hook's repository.
+        kept = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
         environment = mock.patch.dict(
-            os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+            os.environ, {**kept, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"},
+            clear=True)
         environment.start()
         self.addCleanup(environment.stop)
         self._dir = tempfile.TemporaryDirectory()
@@ -129,6 +226,13 @@ class Repository(unittest.TestCase):
         self.assertTrue(render.inspect_repository()[0])
         self.git("remote", "add", "origin", "https://github.com/a/b.git")
         self.assertFalse(render.inspect_repository()[0])
+
+    def test_origin_url_is_origins_or_else_the_first_remotes(self):
+        self.assertIsNone(render.origin_url())
+        self.git("remote", "add", "upstream", "https://github.com/u/p.git")
+        self.assertEqual(render.origin_url(), "https://github.com/u/p.git")
+        self.git("remote", "add", "origin", "git@github.com:a/b.git")
+        self.assertEqual(render.origin_url(), "git@github.com:a/b.git")
 
     def test_review_md_on_the_default_branch_is_followed(self):
         self.commit("ReView.md", "rules\n")
@@ -196,6 +300,18 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(
             self.run_main("--no-git", "--no-agent", "--session-effort=xhigh"),
             render.render([], agent=False, session_effort="xhigh"))
+
+    def test_model(self):
+        self.assertEqual(self.run_main("--no-git", "--model=claude-opus-5-6", "--", "--fix"),
+                         render.render(["--fix"], model="claude-opus-5-6"))
+        self.assertNotEqual(self.run_main("--no-git", "--model=claude-opus-5-6"),
+                            self.run_main("--no-git", "--model=claude-sonnet-5-6"))
+        self.assertEqual(self.run_main("--no-git"), self.run_main("--no-git", "--model=claude-sonnet-5-6"))
+
+    def test_stack_exits_with_a_message(self):
+        with self.assertRaises(SystemExit) as exit_:
+            self.run_main("--no-git", "--", "--stack")
+        self.assertIn("--stack is not reproduced", str(exit_.exception))
 
     def test_session_effort_only_from_the_option(self):
         self.assertEqual(self.run_main("--no-git", "--session-effort=low"),

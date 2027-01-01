@@ -1,0 +1,14 @@
+{
+  "name": "extracts",
+  "displayName": "Extracts (Claude Code's inbuilt tools, copied closely)",
+  "description": "Close copies of tools built into the Claude Code harness.",
+  "author": {
+    "name": "aunger"
+  },
+  "repository": "https://github.com/aunger/ersatz",
+  "keywords": [
+    "code-review",
+    "simplify",
+    "skills"
+  ]
+}

@@ -6,8 +6,9 @@ name: Label PR by changed files
 #
 # All three are every-file rules: a label is applied when every changed file
 # matches its globs, and never removed. Copied from aunger/dot-and-tilde's
-# table, less its "plugin: ..." rules: this repository holds one plugin, so
-# such a label would mark nearly every pull request.
+# table, less its "plugin: ..." rules: this repository held one plugin then, so
+# such a label would have marked nearly every pull request. It holds two now,
+# and no rule for either.
 #
 # A separate workflow from label-by-title.yml because the two want different
 # triggers: this runs on every push to a pull request, and has nothing to do
