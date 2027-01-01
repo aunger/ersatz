@@ -72,6 +72,17 @@ class ScratchPlugins(unittest.TestCase):
         for line in ("-l6", "+six", "deleted file mode", "-other", "new file mode", "+added"):
             self.assertIn(line, patch)
 
+    def test_an_unchanged_skill_has_an_empty_patch(self):
+        self.write(derive.EXTRACTS, "same/SKILL.md", LINES)
+        self.write(derive.ERSATZ, "same/SKILL.md", LINES)
+        derive.record("same")
+        self.assertEqual(self.read(derive.TWEAKS, "same.patch"), "")
+        self.assertIsNone(derive.check("same"))
+        self.write(derive.EXTRACTS, "same/SKILL.md", LINES + "more\n")
+        self.assertIsNotNone(derive.check("same"))
+        derive.apply("same")
+        self.assertEqual(self.read(derive.ERSATZ, "same/SKILL.md"), LINES + "more\n")
+
     def test_a_hand_edit_without_a_new_patch_fails_the_check(self):
         derive.record("s")
         self.write(derive.ERSATZ, "s/SKILL.md", LINES.replace("l6\n", "six\n").replace("l7\n", "seven\n"))

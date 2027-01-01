@@ -9,5 +9,4 @@ Install it with `/plugin install ersatz --marketplace aunger/ersatz`.
 | Skill | Use it when |
 | --- | --- |
 | [`simplify`](skills/simplify/SKILL.md) | Reviewing changed code for reuse, simplification, efficiency and altitude cleanups. Reports findings unless passed `--fix`. |
-
-`code-review` moved to the [`extracts`](../extracts/README.md) plugin, which holds close copies of the built-ins: this plugin never changed what it did.
+| [`code-review`](skills/code-review/SKILL.md) | Reviewing a diff, pull request or merge request for bugs, at an effort level from `low` to `max`. Unchanged from `extracts`' copy so far. |

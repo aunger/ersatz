@@ -3,7 +3,8 @@
 
 Each skill of plugins/ersatz is the extracts skill of the same name with a
 patch applied: plugins/ersatz/tweaks/<skill>.patch. The patch is the record of
-what ersatz changes, and the skill's directory is what it comes to.
+what ersatz changes, and the skill's directory is what it comes to. An empty
+patch is a skill that ersatz carries unchanged.
 
     derive.py check     Fail unless each patch, applied to extracts' skill,
                         gives ersatz's skill as it is checked in.
@@ -62,7 +63,9 @@ def staged(work, skill):
 def derived(work, skill):
     """Apply the skill's patch to extracts' skill; return the resulting directory."""
     target = staged(work, skill)
-    git(work, "apply", patch_path(skill))
+    # An empty patch is a skill ersatz does not change; git refuses to apply one.
+    if os.path.getsize(patch_path(skill)):
+        git(work, "apply", patch_path(skill))
     return target
 
 

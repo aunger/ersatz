@@ -25,3 +25,13 @@ The patch, `tweaks/<skill>.patch`, is the whole of what this plugin changes.
   Here that line is gone: Claude Code appends the arguments to a skill that has no place for them, the "Options" section says to take the two options out, and Phase 0 reads what is left as the target.
 - **How Phase 0 gets the diff.** The built-in runs `git diff @{upstream}...HEAD`, a form the built-in `/code-review`'s own text says needs permission.
   Phase 0 instead takes the commands and the warning from `/code-review`'s Phase 0 in the same binary: `git diff origin/HEAD...HEAD` first, then the same fallbacks.
+
+## `code-review`
+
+[`skills/code-review/`](skills/code-review/SKILL.md) is `extracts`' [`code-review`](../extracts/skills/code-review/SKILL.md) with [`tweaks/code-review.patch`](tweaks/code-review.patch) applied.
+
+### Modifications
+
+None: the patch is empty.
+The skill is here so that `/ersatz:code-review` keeps working, and so that a change to it has a place to go.
+`extracts`' tests cover its text, and `tests/test_tweaks.py` holds it to `extracts`' copy.

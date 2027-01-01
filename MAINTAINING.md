@@ -181,9 +181,9 @@ python3 tools/capture/cases.py record corpus.json > plugins/extracts/tests/code_
 A patch that applies cleanly can still be wrong: `apply` keeps the tweak's lines and takes everything else from the new text.
 After `apply`, read the `ersatz` skill through and ask whether each tweak still fits what surrounds it.
 
-`ersatz` has no `code-review`.
-Its copy never differed from the built-in's, so it moved to `extracts` when that plugin was made.
-[aunger/dot-and-tilde](https://github.com/aunger/dot-and-tilde) pins `ersatz` at a commit from before the move (its `.claude/ersatz-pinned`), so `/ersatz:code-review` goes away there when that pin moves, unless it pins `extracts` too.
+`ersatz`'s `code-review` has an empty patch: it is `extracts`' copy, kept so that `/ersatz:code-review` goes on working and a tweak has somewhere to go.
+Only `extracts`' tests check its prompts against the captures.
+While the patch is empty that covers both copies; a patch that changes `render.py` or `parts/` needs tests of its own in `plugins/ersatz/tests`.
 
 ## Copying another built-in
 
