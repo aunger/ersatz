@@ -216,14 +216,15 @@ Until one is, the copies can fall behind without any test failing, since the tes
 ## Known gaps
 
 Each is described where it belongs, under "Not captured, or not reproduced" in [`extracts`' PROVENANCE.md](plugins/extracts/PROVENANCE.md).
-In short, as of 2.1.358:
+In short, as of 2.1.358, each with the issue that tracks it:
 
-- `/code-review --stack`, and the automatic handling of Graphite and git-town stacks, which the harness works out before the review starts.
-- What an interactive session remembers, which was last captured on 2.1.340.
-- The removal of hidden findings from a review's reply, which is the harness's doing and not the prompt's.
-- Which models get which text, known only for the names tried.
-- Anything behind a server-side feature flag.
-- The other built-ins.
+- `/code-review --stack`, and the automatic handling of Graphite and git-town stacks, which the harness works out before the review starts ([#13](https://github.com/aunger/ersatz/issues/13)).
+- The removal of hidden findings from a review's reply, which is the harness's doing and not the prompt's ([#14](https://github.com/aunger/ersatz/issues/14)).
+- The level and `--max-findings` an interactive session remembers, and the reviewer's effort, which a skill does not hold ([#15](https://github.com/aunger/ersatz/issues/15)).
+- Anything behind a server-side feature flag, and the notes for remembered options, last captured on 2.1.340: both need a signed-in session ([#16](https://github.com/aunger/ersatz/issues/16)).
+- Which models get which text, known only for the names tried, and a few other inputs left untried ([#17](https://github.com/aunger/ersatz/issues/17)).
+- The drift check, which CI does not run ([#18](https://github.com/aunger/ersatz/issues/18)).
+- The other built-ins ([#19](https://github.com/aunger/ersatz/issues/19)).
 
 ## Lessons
 
@@ -275,7 +276,7 @@ From the commits, pull requests and issues listed under History.
 | 2026-12-20 | CI arrives, with a pinned Claude Code for validation, then the cloud-session plugins and the orchestrate settings. | [#1](https://github.com/aunger/ersatz/pull/1), [#2](https://github.com/aunger/ersatz/pull/2) |
 | 2026-12-20 to 29 | Dependabot moves the Claude Code pin from 2.1.346 to 2.1.358 in three steps. The copies stay at 2.1.340. | [#3](https://github.com/aunger/ersatz/pull/3), [#6](https://github.com/aunger/ersatz/pull/6), [#8](https://github.com/aunger/ersatz/pull/8) |
 | 2027-01-01 | A suggestion to review with the built-in `/code-review` sets the copy aside as out of date. | [aunger/dot-and-tilde#151](https://github.com/aunger/dot-and-tilde/issues/151) |
-| 2027-01-01 | The capture tools are written down, `extracts` is split from `ersatz`, `code-review` is brought to 2.1.358, `ersatz` is derived by patch, and this document starts. | The commits that add this file |
+| 2027-01-01 | The capture tools are written down, `extracts` is split from `ersatz`, `code-review` is brought to 2.1.358, `ersatz` is derived by patch, and this document starts. | [#12](https://github.com/aunger/ersatz/pull/12) |
 
 The rest of this repository's pull requests and its one issue ([#4](https://github.com/aunger/ersatz/pull/4), [#5](https://github.com/aunger/ersatz/pull/5), [#7](https://github.com/aunger/ersatz/pull/7), [#9](https://github.com/aunger/ersatz/issues/9), [#10](https://github.com/aunger/ersatz/pull/10), [#11](https://github.com/aunger/ersatz/pull/11)) are about CI, labels and the plugins' pin, not about the copies.
 
@@ -283,5 +284,5 @@ The rest of this repository's pull requests and its one issue ([#4](https://gith
 
 - After a survey: the date and the tables in "Where the text can be found".
 - After a re-baseline: the versions named here, any step that went differently, and a History row.
-- After a gap closes or opens: "Known gaps", and the capture section's list of what it cannot do.
+- After a gap closes or opens: "Known gaps" and its issue, and the capture section's list of what it cannot do.
 - When a lesson cost time: one entry in "Lessons", with the commit or issue that shows it.
