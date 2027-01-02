@@ -60,7 +60,7 @@ The next section says how.
 | [Official changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md) | New options and behavior, by version. The first place to look for inputs to vary. | Current. It left out `--base` until a fix for it appeared in 2.1.354. |
 | [Commands](https://code.claude.com/docs/en/commands), [local code review](https://code.claude.com/docs/en/code-review-local) and [skills](https://code.claude.com/docs/en/skills) docs | What each built-in is meant to do, and what a plugin skill can substitute (`${CLAUDE_SKILL_DIR}`, `${CLAUDE_EFFORT}`, `$ARGUMENTS`). | Current. No prompt text. |
 | The skill listing in a captured request | Each built-in's description and `when_to_use`, as the model sees them. | Always as current as the binary. |
-| `strings` on the binary | Option names, argument hints, and whether a phrase is still present. | Fragments only. |
+| `strings` on the binary | Option names, argument hints, and whether a phrase is still present. Also the names the harness uses for what it keeps and what it looks for: `codeReviewLastEffort` and `refs/branch-metadata/` were found this way, and each opened a gap that had been written off. | Fragments only, and no logic. |
 | [Piebald-AI/claude-code-system-prompts](https://github.com/Piebald-AI/claude-code-system-prompts) | Fragment pages with names that hint at variants: for `/code-review`, a minimal mode, a verify pass, a `ReportFindings` format, stacked branches, hidden findings. | At 2.1.358, partial, days late. |
 | [Piebald-AI/real-claude-code-changelog](https://github.com/Piebald-AI/real-claude-code-changelog) | Changes the official changelog leaves out, from diffs of the builds, such as a 30-branch limit on `--stack`. | At 2.1.358. |
 | [asgeirtj/system_prompts_leaks](https://github.com/asgeirtj/system_prompts_leaks) | Assembled texts for `code-review`, `simplify` and `security-review`, dated 2026-12-27. Its method and version are not stated, and its `medium` text did not appear in this repository's captures. | Active, unverified. |
@@ -102,6 +102,8 @@ Do this before each re-baseline, and write what changed into this section with t
 - [`capture.py`](tools/capture/capture.py) runs `claude -p` once in a scratch git repository, with a scratch `HOME`, its own git settings, nothing of the caller's environment but `PATH`, a made-up API key and `ANTHROPIC_BASE_URL` at the stub, and prints the skill's text.
   The run is not signed in, and its requests to the Messages API go to the stub.
 - [`cases.py`](tools/capture/cases.py) does the same for a file of cases, and compares, records and re-checks them.
+- [`in_repository.py`](tools/capture/in_repository.py) runs a built-in and a renderer in the same scratch repository, for each of many repositories, and prints where the two texts differ.
+  It is for what the harness reads from the repository, which `cases.py` hands to `render()` as given.
 
 A built-in's text is the last text block of the first user message of the last request Claude Code makes.
 `/code-review` runs as a forked subagent, so its text is in the subagent's request, not the session's.
@@ -116,7 +118,8 @@ python3 tools/capture/capture.py --claude "$claude" --model claude-opus-5-6 --gi
 `npm ci` there installs the version CI validates with.
 Install any other version beside it with `npm install --prefix <directory> @anthropic-ai/claude-code@<version>`.
 
-What a capture can vary: the prompt, the model, the session's effort level, whether the Agent tool is available, the origin remote's URL, a `REVIEW.md` on the default branch or off it, and the level and limit typed last, which Claude Code keeps in its settings file.
+What a capture can vary: the prompt, the model, the session's effort level, whether the Agent tool is available, the origin remote's URL, a `REVIEW.md` on the default branch or off it, the level and limit typed last, which Claude Code keeps in its settings file, and a stack of three branches, recorded as git-town or Graphite would or not at all.
+`in_repository.py` takes any repository that a list of git commands can make.
 `capture.py --reply` makes the stub answer with a given text and shows what Claude Code prints, which is how to see what the harness does to a skill's reply.
 `--dump` keeps every request the stub gets, whole, for reading the system prompt, the tool list and the skill listing, and keeps them when the run fails.
 
@@ -154,16 +157,51 @@ This is the procedure that took `code-review` from 2.1.340 to 2.1.358 on 2027-01
 7. **Look outside the prompt.**
    Ask what the harness now does that is not text: with `--reply`, with the changelog, and by reading the whole request.
    Each such thing goes under "What Claude Code does outside the prompt" or "Not captured, or not reproduced" in PROVENANCE.md, and is tried again at the next baseline.
+   Before calling one of them out of reach, ask the two questions under "Reaching what the harness does" below.
 8. **Record the cases** with `cases.py record`, replacing the cases file.
 9. **Update the words**: the skill's description and argument hint, PROVENANCE.md's source, inputs, gaps and modifications, and the README's table.
 10. **Carry the change into `ersatz`**, as the next section says.
-11. **Run the tests** as the README's "Testing" section says, and check that `tests/claude-code/package.json` pins the version PROVENANCE.md names, or say in PROVENANCE.md why it does not.
+11. **Run `in_repository.py`** on `plugins/extracts/tests/code_review_repositories.json` (the command is under "Watching for drift"), and fix `render.py`'s reading of the repository where the two differ.
+12. **Run the tests** as the README's "Testing" section says, and check that `tests/claude-code/package.json` pins the version PROVENANCE.md names, or say in PROVENANCE.md why it does not.
 
 ```bash
 python3 tools/capture/cases.py capture --claude "$claude" --skill code-review new-cases.json > corpus.json
 python3 tools/capture/cases.py compare plugins/extracts/skills/code-review/render.py corpus.json
 python3 tools/capture/cases.py record corpus.json > plugins/extracts/tests/code_review_cases.json
 ```
+
+## Reaching what the harness does
+
+Twice, something the harness does around `/code-review` was written down as beyond a capture, and twice it was not.
+Both times the way in was one of these questions.
+
+**Where does it keep that?**
+What `/code-review` reuses from last time looked like a session's memory, so the first captures drove an interactive session through a pseudo-terminal, and when that stopped working the cases were left as they were.
+The binary's strings held two names, `codeReviewLastEffort` and `codeReviewLastMaxFindings`.
+Writing them into a scratch `~/.claude.json` and running `claude -p "/code-review"` gave the note at once: the "memory" is a saved setting that every session reads.
+So, for anything the harness remembers or is configured by:
+
+1. Search the binary's strings for a name: `strings -n 8` and `strings -n 8 -el`, then `grep -i` for the feature's words.
+2. Write the name into each file the harness reads (`~/.claude.json`, `~/.claude/settings.json`, the project's `.claude/settings.local.json`) in a scratch `HOME`, and see which one changes the text.
+3. Run the feature once in an interactive session and read the files afterwards, to learn what writes the value and what values it takes.
+   One prompt is enough, and a pseudo-terminal can drive that much even where a second prompt fails; no such driver is kept here.
+4. Try values the harness would never write, to learn what it passes over.
+
+Resuming a session with `claude -p --resume` was tried first and showed nothing, because a run with `-p` reads the two settings and never saves them.
+
+**What does it read from the repository?**
+For a stack of branches the harness works out commits before the review starts, which a copy of the prompt cannot carry and `cases.py` cannot check.
+The strings named what it looks for (`git-town-branch.`, `refs/branch-metadata/`, a Graphite repository file), and the rules came from repositories:
+
+1. Make the harness's marks by hand where the tool that makes them is not installed, and say so in PROVENANCE.md.
+   The Graphite record and repository file were guessed from the strings, and the first guess worked.
+2. Change one thing about the repository at a time and read what the built-in sends: a branch moved, a remote added, the default branch renamed.
+   About a hundred repositories mapped the rules for stacks, each a few git commands.
+3. Write the rule into the renderer's reading of the repository, then run `in_repository.py` over every repository tried so far.
+   The first such run agreed on all but one of 115, and that one was a sentence `--comment` adds.
+4. Keep the repositories, as `code_review_repositories.json` does, so the next baseline can run them again, and keep a few fixed shapes as cases so that the drift check sees them.
+
+Where the built-in does nothing, find out what it needs: with a default branch named `trunk` it found no stack at all, and with only a local `master` it found one for `--stack` and none for a single layer.
 
 ## Carrying a change into `ersatz`
 
@@ -204,10 +242,17 @@ python3 tools/capture/cases.py drift --claude "$claude" --skill code-review --ou
 ```
 
 Each prints the cases whose text no longer has the recorded hash, then a count, and exits 1 if any changed.
+No case is skipped: each is run again, with the model, the settings and the repository it names.
+
+```bash
+python3 tools/capture/in_repository.py --claude "$claude" --render plugins/extracts/skills/code-review/render.py plugins/extracts/tests/code_review_repositories.json
+```
+
+This one prints the repositories where `render.py` and the built-in no longer read the same stack, and exits 1 if there are any.
 
 Each Monday, Dependabot proposes a bump of the Claude Code version that `tests/claude-code` pins, once a release is three days old, and that pull request is the signal to run the check: the pin went 2.1.346, 351, 352, 358 in December 2026.
 CI does not run the check yet.
-On 2027-01-01 the two commands ran Claude Code 1,765 times in about a minute and a half, eight at a time on four cores, so a job on that pull request, or a scheduled one that opens an issue, is affordable; neither has been written.
+On 2027-01-02 the three commands ran Claude Code 2,867 times in about three and a half minutes, eight at a time on four cores, so a job on that pull request, or a scheduled one that opens an issue, is affordable; neither has been written.
 Until one is, the copies can fall behind without any test failing, since the tests compare the copies with the recorded hashes, not with a binary.
 
 ## Known gaps
@@ -215,11 +260,10 @@ Until one is, the copies can fall behind without any test failing, since the tes
 Each is described where it belongs, under "Not captured, or not reproduced" in [`extracts`' PROVENANCE.md](plugins/extracts/PROVENANCE.md).
 In short, as of 2.1.358, each with the issue that tracks it:
 
-- `/code-review --stack`, and the automatic handling of Graphite and git-town stacks, which the harness works out before the review starts ([#13](https://github.com/aunger/ersatz/issues/13)).
 - The removal of hidden findings from a review's reply, which is the harness's doing and not the prompt's ([#14](https://github.com/aunger/ersatz/issues/14)).
-- The level and `--max-findings` an interactive session remembers, and the reviewer's effort, which a skill does not hold ([#15](https://github.com/aunger/ersatz/issues/15)).
-- Anything behind a server-side feature flag, and the notes for remembered options, last captured on 2.1.340: both need a signed-in session ([#16](https://github.com/aunger/ersatz/issues/16)).
-- Which models get which text, known only for the names tried, and a few other inputs left untried ([#17](https://github.com/aunger/ersatz/issues/17)).
+- The level and `--max-findings` typed last, which `render.py` could read from Claude Code's settings and does not, and the reviewer's effort, which a skill cannot set ([#15](https://github.com/aunger/ersatz/issues/15)).
+- Anything behind a server-side feature flag, which needs a signed-in session ([#16](https://github.com/aunger/ersatz/issues/16)).
+- Which models get which text, known only for the names tried, and a few other inputs left untried, among them `REVIEW.md` files in folders, which the binary's strings mention and no capture has tried ([#17](https://github.com/aunger/ersatz/issues/17)).
 - The drift check, which CI does not run ([#18](https://github.com/aunger/ersatz/issues/18)).
 - The other built-ins ([#19](https://github.com/aunger/ersatz/issues/19)).
 
@@ -245,6 +289,14 @@ From the commits, pull requests and issues listed under History.
 - **The harness does things a prompt cannot.**
   It sets the reviewer's effort, remembers options, filters replies and computes stacks.
   A copy of the prompt carries none of these, so PROVENANCE.md has to say so, or the copy claims more than it does.
+- **"Cannot be captured" is a claim about the harness, and may be wrong.**
+  The remembered level was filed as needing an interactive session, then a signed-in one, and 14 cases stood on an older version for it.
+  It is a line in a settings file.
+  The stack handling was filed as a day of reimplementation with Graphite as its risk, and the Graphite part was two marks on disk.
+  Before filing a gap, spend an hour on "Reaching what the harness does".
+- **A renderer that reads the repository needs checking in the repository.**
+  Hashes of `render()`'s output say nothing of whether `render.py` finds the same stack as the built-in.
+  `in_repository.py` does, and it found on its first run what the hashes never would have.
 - **A copy goes stale in days.**
   [aunger/dot-and-tilde#151](https://github.com/aunger/dot-and-tilde/issues/151) set `ersatz:code-review` aside three weeks after it was made, because it copied 2.1.340 and lacked two options added since.
 - **The text is Anthropic's.**
@@ -274,6 +326,7 @@ From the commits, pull requests and issues listed under History.
 | 2026-12-20 to 29 | Dependabot moves the Claude Code pin from 2.1.346 to 2.1.358 in three steps. The copies stay at 2.1.340. | [#3](https://github.com/aunger/ersatz/pull/3), [#6](https://github.com/aunger/ersatz/pull/6), [#8](https://github.com/aunger/ersatz/pull/8) |
 | 2027-01-01 | A suggestion to review with the built-in `/code-review` sets the copy aside as out of date. | [aunger/dot-and-tilde#151](https://github.com/aunger/dot-and-tilde/issues/151) |
 | 2027-01-01 | The capture tools are written down, `extracts` is split from `ersatz`, `code-review` is brought to 2.1.358, `ersatz` is derived by patch, and this document starts. | [#12](https://github.com/aunger/ersatz/pull/12) |
+| 2027-01-02 | What `/code-review` reuses from last time is found in Claude Code's settings file, and the last cases from 2.1.340 are replaced. Stacks of branches are reproduced, and checked in the repository. | [#13](https://github.com/aunger/ersatz/issues/13) |
 
 The rest of this repository's pull requests and its one issue ([#4](https://github.com/aunger/ersatz/pull/4), [#5](https://github.com/aunger/ersatz/pull/5), [#7](https://github.com/aunger/ersatz/pull/7), [#9](https://github.com/aunger/ersatz/issues/9), [#10](https://github.com/aunger/ersatz/pull/10), [#11](https://github.com/aunger/ersatz/pull/11)) are about CI, labels and the plugins' pin, not about the copies.
 
