@@ -6,9 +6,14 @@ what else the run depended on}. The options are `agent` (false to run without
 the Agent tool), `session_effort`, `model`, `gitlab_repo` (true for an origin
 on gitlab.com, https://gitlab.com/a/b.git unless `origin` names another),
 `origin` (the origin's URL, which render() needs to tell whether a web address
-is in the same repository) and `review_md` ("not followed", or [commit, file
+is in the same repository), `review_md` ("not followed", or [commit, file
 name] for a file on origin's default branch; the commit is filled in by the
-capture).
+capture), `last_level` and `last_max_findings` (what was typed last to
+/code-review, as an interactive session saves it in ~/.claude.json), and
+`layers` and `beneath`, which say what render() should find in a stack of
+branches: a commit in them may be given as the name of its branch. A case may
+also have `stack`, beside its options: how capture.py's stack of three
+branches is recorded ("plain", "git-town", "graphite" or "graphite-repo").
 A recorded case also has `sha256`, the hash of the text Claude Code sent.
 
     cases.py capture --claude PATH --skill NAME [--jobs N] CASES.json > CORPUS.json
@@ -16,16 +21,13 @@ A recorded case also has `sha256`, the hash of the text Claude Code sent.
     cases.py compare RENDER.py CORPUS.json...
         For code-review: render each captured case with RENDER.py's render()
         and print the differences, grouped, most common first.
-    cases.py record CORPUS.json... [OLD_CASES.json] > CASES.json
-        Write the captured cases with hashes in place of their texts. The
-        interactive cases of a cases file named with them are kept as they are.
+    cases.py record CORPUS.json... > CASES.json
+        Write the captured cases with hashes in place of their texts.
     cases.py drift --claude PATH --skill NAME [--jobs N] [--out DIR] CASES.json
         Run each recorded case and report the ones whose text no longer has
         the recorded hash. With --out, write those texts there.
 
-Cases whose options name `last_level` or `last_max_findings` come from an
-interactive session, which these commands cannot drive: capture and drift
-skip them. MAINTAINING.md at the repository's root says where this fits.
+MAINTAINING.md at the repository's root says where this fits.
 """
 
 import argparse
@@ -54,41 +56,56 @@ def load(paths):
     return cases
 
 
-def interactive(case):
-    return any(case["options"].get(key) for key in ("last_level", "last_max_findings"))
-
-
 def case_key(case):
     """What makes two cases the same run."""
-    return json.dumps([case["arguments"], case["options"]], sort_keys=True)
+    return json.dumps([case["arguments"], case["options"], case.get("stack")], sort_keys=True)
+
+
+def shown(case):
+    """A case as a report names it: its arguments, its options, and its stack if it has one."""
+    stack = " in a %s stack" % case["stack"] if case.get("stack") else ""
+    return "%r %s%s" % (case["arguments"], json.dumps(case["options"]), stack)
+
+
+def named(case, **more):
+    """A new case with the arguments, options and stack of `case`, and `more`."""
+    kept = {name: case[name] for name in ("arguments", "options", "stack") if name in case}
+    return {**kept, **more}
 
 
 def run_case(claude, skill, case):
     """Run one case; return it with `text`, or with `error`."""
     options = dict(case["options"])
+    case = named(case, options=options)
     review_md = options.get("review_md")
     name = review_md if review_md in (None, "not followed") else review_md[1]
     try:
-        requests, _, commit = capture.run_in_scratch(
+        requests, _, commit, branches = capture.run_in_scratch(
             claude, ("/%s %s" % (skill, case["arguments"])).strip(),
             gitlab=bool(options.get("gitlab_repo")), review_md=name, origin=options.get("origin"),
+            stack=case.get("stack"),
             agent=options.get("agent", True), effort=options.get("session_effort"),
-            model=options.get("model"))
+            model=options.get("model"),
+            settings=capture.remembered(options.get("last_level"), options.get("last_max_findings")))
     except (RuntimeError, OSError, subprocess.TimeoutExpired) as error:
-        return {"arguments": case["arguments"], "options": options, "error": str(error)[-500:]}
+        return named(case, error=str(error)[-500:])
     if commit:
         options["review_md"] = [commit, name]
+    # A commit in these two may be given as the name of the branch it ends.
+    if options.get("layers"):
+        options["layers"] = [branches.get(commit, commit) for commit in options["layers"]]
+    if options.get("beneath"):
+        options["beneath"] = [branches.get(options["beneath"][0], options["beneath"][0]),
+                              options["beneath"][1]]
     # The model Claude Code sent stands in for an alias such as "opus".
     if "model" in options:
         options["model"] = requests[-1]["body"].get("model", options["model"])
-    return {"arguments": case["arguments"], "options": options,
-            "text": capture.skill_text(requests[-1])}
+    return named(case, text=capture.skill_text(requests[-1]))
 
 
 def run_cases(claude, skill, cases, jobs):
-    todo = [case for case in cases if not interactive(case)]
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-        return list(pool.map(lambda case: run_case(claude, skill, case), todo))
+        return list(pool.map(lambda case: run_case(claude, skill, case), cases))
 
 
 def load_render(path):
@@ -117,28 +134,18 @@ def compare(render, corpus, out=sys.stdout):
             groups.setdefault(changed_lines(want, case["text"]), []).append(case)
     print("%d of %d reproduced" % (same, len(corpus)), file=out)
     for diff, cases in sorted(groups.items(), key=lambda item: -len(item[1])):
-        examples = "; ".join("%r %s" % (c["arguments"], json.dumps(c["options"])) for c in cases[:3])
+        examples = "; ".join(shown(case) for case in cases[:3])
         print("\n== %d cases, such as %s\n%s" % (len(cases), examples, diff), file=out)
     return len(corpus) - same
 
 
 def record(corpus):
-    """The captured cases with hashes in place of texts, without repeats or failures.
-
-    A recorded interactive case is kept as it is, since no capture replaces it.
-    """
+    """The captured cases with hashes in place of texts, without repeats or failures."""
     cases, seen = [], set()
     for case in corpus:
-        if "text" in case:
-            recorded = {"arguments": case["arguments"], "options": case["options"],
-                        "sha256": sha256(case["text"])}
-        elif "sha256" in case and interactive(case):
-            recorded = case
-        else:
-            continue
-        if case_key(case) not in seen:
+        if "text" in case and case_key(case) not in seen:
             seen.add(case_key(case))
-            cases.append(recorded)
+            cases.append(named(case, sha256=sha256(case["text"])))
     return cases
 
 
@@ -153,7 +160,6 @@ def drift(cases, captured, out_dir=None, out=sys.stdout):
     recorded = {case_key(case): case["sha256"] for case in cases}
     changed = 0
     for number, case in enumerate(captured):
-        options = case["options"]
         want = recorded.get(case_key(case))
         if "error" in case:
             status = "failed: " + case["error"]
@@ -164,14 +170,12 @@ def drift(cases, captured, out_dir=None, out=sys.stdout):
         else:
             status = "changed"
         changed += 1
-        print("%s: %r %s" % (status, case["arguments"], json.dumps(options)), file=out)
+        print("%s: %s" % (status, shown(case)), file=out)
         if out_dir and "text" in case:
             os.makedirs(out_dir, exist_ok=True)
             with open(os.path.join(out_dir, "%04d.txt" % number), "w", encoding="utf-8") as f:
                 f.write(case["text"])
-    skipped = sum(interactive(c) for c in cases)
-    print("%d of %d cases changed; skipped as interactive: %d"
-          % (changed, len(captured), skipped), file=out)
+    print("%d of %d cases changed" % (changed, len(captured)), file=out)
     return changed
 
 

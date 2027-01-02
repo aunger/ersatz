@@ -119,8 +119,14 @@ OWN_REMOTES = (
 OPUS = re.compile(r"claude-opus-([0-9]+)(?:[-.]([0-9]{1,2})(?![0-9]))?")
 
 
-class NotReproduced(Exception):
-    """The run asks for something of the built-in that this copy does not do."""
+# `--stack` reviews at most this many branches, the top ones, and the lowest
+# of them then holds everything beneath it.
+STACK_BRANCHES = 30
+LAYER_COMMENT = " This branch's own pull or merge request is still where `--comment` posts."
+STACK_LIMIT = (
+    " A limit on how many findings a list holds counts for each branch on its own, "
+    "up to 30 findings in all."
+)
 
 
 def hides_findings(model):
@@ -331,18 +337,19 @@ def own_address(origin, gitlab_repo):
 
 
 def render(words, agent=True, session_effort=None, last_level=None, last_max_findings=None,
-           gitlab_repo=False, review_md=None, model=None, origin=None):
+           gitlab_repo=False, review_md=None, model=None, origin=None, beneath=None,
+           layers=None):
     """Return the instructions for one run.
 
     review_md is None, "not followed", or (commit, file name) for a REVIEW.md
     on the default branch. model is the reviewer's model ID, if known, and
-    origin the URL of the origin remote. Raises NotReproduced for `--stack`.
+    origin the URL of the origin remote. beneath is (commit, default branch)
+    where the checked-out branch is one layer of a stack: the tip of the
+    branch beneath it, and the default branch's name. layers is the commits
+    that `--stack` reviews between: where the branches leave the default
+    branch, then the last commit of each, bottom first.
     """
     typed = parse_arguments(words)
-    if typed.stack:
-        raise NotReproduced(
-            "--stack is not reproduced: the built-in works out the stack's branches "
-            "itself before the review starts. Review each branch on its own instead.")
     fix, comment, max_findings, target = typed.fix, typed.comment, typed.max_findings, typed.target
     level = typed.level
     notes = []
@@ -369,13 +376,32 @@ def render(words, agent=True, session_effort=None, last_level=None, last_max_fin
         limit = USUAL_LIMIT[body]
     else:
         limit = max_findings
+    usual_limit = max_findings in ("unset", "ignored", "default") and not (
+        max_findings != "default" and last_max_findings)
 
     request = read_target(target, gitlab_repo)
     if target:
         notes.extend(target_block(target, request, fix, comment))
 
+    # A stack's section goes before everything but the notes. `--stack` needs
+    # two branches at least, and a target turns both kinds of section off.
+    tips = (layers or [])[1:][-STACK_BRANCHES:]
+    stack = typed.stack and not target and len(tips) > 1
+    section = ""
+    if stack:
+        commits = [layers[0]] + tips
+        section = part(
+            "stack", BASE=layers[0], COUNT=str(len(tips)),
+            COMMANDS="\n".join("%d. `git diff %s...%s`" % (number, below, tip)
+                               for number, (below, tip) in enumerate(zip(commits, tips), 1)),
+            POINTS=" ".join("--points-at " + tip for tip in tips),
+            LIMIT=STACK_LIMIT if usual_limit else "") + "\n\n"
+    elif beneath and not target:
+        section = part("stack-layer", BENEATH=beneath[0], DEFAULT=beneath[1],
+                       COMMENT=LAYER_COMMENT if comment else "") + "\n\n"
+
     name = "max-no-agent" if body == "max" and not agent else body
-    out = "".join(note + "\n\n" for note in notes)
+    out = "".join(note + "\n\n" for note in notes) + section
     out += part(name, **limit_values(body, limit)) + "\n"
     # Claude Code hides nits and pre-existing bugs from some models' reviews
     # below max, unless a flag asks for them; the text then says what the
@@ -408,7 +434,9 @@ def render(words, agent=True, session_effort=None, last_level=None, last_max_fin
             host = request["host"]
         else:
             host = "gitlab" if gitlab_repo and not web_address else "github"
-        if host == "gitlab":
+        if stack:
+            out += "\n\n" + part("comment-%s-stack" % host) + "\n"
+        elif host == "gitlab":
             note = request["note"] if request else glab_note(note_word(target))
             out += "\n\n" + part("comment-gitlab", GLAB_NOTE=note) + "\n"
         else:
@@ -460,6 +488,108 @@ def inspect_repository():
     return gitlab_repo, review_md
 
 
+def branch_commits():
+    """Each commit that a branch points at, local or on a remote, with those branches' refs."""
+    listed = git("for-each-ref", "--format=%(objectname) %(symref) %(refname)",
+                 "refs/heads", "refs/remotes")
+    commits = {}
+    for line in (listed or "").splitlines():
+        commit, symref, ref = line.split(" ", 2)
+        if not symref:  # origin/HEAD names a branch and is not one
+            commits.setdefault(commit, []).append(ref)
+    return commits
+
+
+def default_branch(local_master):
+    """The default branch as the built-in finds it: its name, and the refs that hold it.
+
+    origin's, by origin/HEAD where the branch it names is there, or else as
+    origin/main or origin/master, together with the local branch of the same
+    name; without one on origin, the local main, or the local master where
+    `local_master` allows it.
+    """
+    def exists(ref):
+        return git("rev-parse", "--verify", "--quiet", ref + "^{commit}") is not None
+
+    # Whole refs throughout: a short name that a tag shares would be ambiguous.
+    remotes = "refs/remotes/"
+    named = git("symbolic-ref", "--quiet", remotes + "origin/HEAD") or ""
+    remote = next((ref for ref in (named, remotes + "origin/main", remotes + "origin/master")
+                   if ref.startswith(remotes + "origin/") and exists(ref)), None)
+    if remote:
+        name = remote[len(remotes):]
+        local = "refs/heads/" + name.split("/", 1)[1]
+        return name, [remote] + ([local] if exists(local) else [])
+    for name in ("main", "master") if local_master else ("main",):
+        if exists("refs/heads/" + name):
+            return name, ["refs/heads/" + name]
+    return None, []
+
+
+def is_ancestor(commit, of):
+    return git("merge-base", "--is-ancestor", commit, of) is not None
+
+
+def branching_point(refs):
+    """Where HEAD's history leaves the default branch: the nearest commit that any of `refs` holds."""
+    nearest = None
+    for ref in refs:
+        commit = git("merge-base", "HEAD", ref)
+        if commit and (nearest is None or is_ancestor(nearest, commit)):
+            nearest = commit
+    return nearest
+
+
+def stack_layers():
+    """What render() takes as `layers`, or None: the stack `--stack` would review.
+
+    Every commit between the default branch and HEAD that a branch points at
+    ends a layer, whatever git-town or Graphite say, and HEAD ends the last.
+    """
+    base = branching_point(default_branch(local_master=True)[1])
+    above = (git("rev-list", "--topo-order", "--reverse", "%s..HEAD" % base) or "").split() if base else []
+    if not above:
+        return None
+    pointed_at = branch_commits()
+    return [base] + [commit for commit in above[:-1] if commit in pointed_at] + above[-1:]
+
+
+def branch_beneath():
+    """What render() takes as `beneath`, or None: the checked-out branch as one layer of a stack.
+
+    git-town's parent setting for the branch names the branch beneath. A
+    Graphite record for the branch, or a Graphite repository, makes it the
+    nearest commit below HEAD that a branch points at, which counts only if a
+    local branch does. Either way it has to lie between the default branch
+    and HEAD.
+    """
+    local = "refs/heads/"
+    current = (git("symbolic-ref", "--quiet", "HEAD") or "")[len(local):]
+    name, refs = default_branch(local_master=False)
+    base = branching_point(refs)
+    head = git("rev-parse", "HEAD")
+    if not current or not base:
+        return None
+    parent = git("config", "--get", "git-town-branch.%s.parent" % current)
+    if parent:
+        tip = (git("rev-parse", "--verify", "--quiet", "refs/heads/%s^{commit}" % parent)
+               or git("rev-parse", "--verify", "--quiet", "refs/remotes/origin/%s^{commit}" % parent))
+    elif (git("rev-parse", "--verify", "--quiet", "refs/branch-metadata/" + current)
+          or os.path.exists(os.path.join(git("rev-parse", "--git-common-dir") or "", ".graphite_repo_config"))):
+        pointed_at = branch_commits()
+        if any(ref.startswith(local) and ref != local + current for ref in pointed_at.get(head, ())):
+            return None
+        below = (git("rev-list", "--topo-order", "%s..HEAD" % base) or "").split()[1:]
+        tip = next((commit for commit in below if commit in pointed_at), None)
+        if tip and not any(ref.startswith(local) for ref in pointed_at[tip]):
+            return None
+    else:
+        return None
+    if not tip or tip == head or not is_ancestor(tip, head) or is_ancestor(tip, base):
+        return None
+    return tip, name
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--no-agent", action="store_true",
@@ -473,14 +603,12 @@ def main(argv):
     options = parser.parse_args(argv)
     words = " ".join(options.arguments).split()
     gitlab_repo, review_md = (False, None) if options.no_git else inspect_repository()
-    origin = None if options.no_git else origin_url()
-    try:
-        text = render(
-            words, agent=not options.no_agent, session_effort=options.session_effort,
-            gitlab_repo=gitlab_repo, review_md=review_md, model=options.model, origin=origin)
-    except NotReproduced as error:
-        sys.exit("render.py: %s" % error)
-    sys.stdout.write(text)
+    origin, beneath, layers = (
+        (None, None, None) if options.no_git else (origin_url(), branch_beneath(), stack_layers()))
+    sys.stdout.write(render(
+        words, agent=not options.no_agent, session_effort=options.session_effort,
+        gitlab_repo=gitlab_repo, review_md=review_md, model=options.model, origin=origin,
+        beneath=beneath, layers=layers))
 
 
 if __name__ == "__main__":

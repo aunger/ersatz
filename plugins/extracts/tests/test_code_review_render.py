@@ -2,8 +2,8 @@
 """The code-review skill's render.py prints what Claude Code's /code-review sends.
 
 code_review_cases.json lists runs of the built-in /code-review in Claude Code
-2.1.358, and a few of 2.1.340 marked "captured": the arguments typed, what
-else the prompt depended on, and the SHA-256 of the prompt it sent
+2.1.358: the arguments typed, what else the prompt depended on, and the
+SHA-256 of the prompt it sent
 (PROVENANCE.md in the plugin root says how they were captured). The first test
 renders each one and compares hashes, so a change to render.py or to a file in
 parts/ that alters any captured prompt fails here. The hashes stand in for the
@@ -60,11 +60,50 @@ class CapturedPrompts(unittest.TestCase):
 
 
 class Arguments(unittest.TestCase):
-    def test_stack_is_refused(self):
-        for arguments in ("--stack", "low --stack a.py", "--fix --stack"):
+    def test_stack_takes_two_branches_and_no_target(self):
+        def stacked(arguments, layers):
+            return "The change is a stack of" in render.render(arguments.split(), layers=layers)
+        self.assertTrue(stacked("--stack", ["base", "one", "two"]))
+        self.assertTrue(stacked("low --fix --stack", ["base", "one", "two"]))
+        self.assertFalse(stacked("--stack", ["base", "one"]))
+        self.assertFalse(stacked("--stack", None))
+        self.assertFalse(stacked("", ["base", "one", "two"]))
+        self.assertFalse(stacked("--stack a.py", ["base", "one", "two"]))
+        self.assertEqual(render.render(["--stack"]), render.render([]))
+
+    def test_stack_names_a_limit_for_each_branch_only_where_none_was_set(self):
+        def names_it(arguments, **options):
+            text = render.render(arguments.split(), layers=["base", "one", "two"], **options)
+            return "counts for each branch on its own, up to 30 findings in all." in text
+        for arguments in ("--stack", "--stack --max-findings default", "--stack --max-findings zzz"):
             with self.subTest(arguments=arguments):
-                with self.assertRaises(render.NotReproduced):
-                    render.render(arguments.split())
+                self.assertTrue(names_it(arguments))
+        for arguments in ("--stack --max-findings 10", "--stack --max-findings 9",
+                          "low --stack --max-findings 4", "--stack --max-findings all"):
+            with self.subTest(arguments=arguments):
+                self.assertFalse(names_it(arguments))
+        self.assertFalse(names_it("--stack", last_max_findings=10))
+        self.assertFalse(names_it("--stack --max-findings zzz", last_max_findings=10))
+        self.assertTrue(names_it("--stack --max-findings default", last_max_findings=10))
+
+    def test_stack_keeps_the_top_thirty_branches(self):
+        layers = ["base"] + ["tip%02d" % number for number in range(1, 33)]
+        text = render.render(["--stack"], layers=layers)
+        self.assertIn("a stack of 30 branches", text)
+        self.assertIn("1. `git diff base...tip03`\n2. `git diff tip03...tip04`", text)
+        self.assertIn("30. `git diff tip31...tip32`\n", text)
+        self.assertNotIn("tip02", text)
+        self.assertIn("--points-at tip03 --points-at tip04", text)
+
+    def test_one_layer_without_stack_or_target(self):
+        def layer(arguments):
+            text = render.render(arguments.split(), beneath=("below", "origin/main"),
+                                 layers=["base", "below", "head"])
+            return "Its diff is `git diff below...HEAD`" in text and "`git diff origin/main...below`" in text
+        self.assertTrue(layer(""))
+        self.assertTrue(layer("max --comment"))
+        self.assertFalse(layer("--stack"))
+        self.assertFalse(layer("a.py"))
 
     def test_flags_are_taken_out_of_the_target(self):
         typed = render.parse_arguments(
@@ -234,6 +273,181 @@ class Repository(unittest.TestCase):
         self.git("remote", "add", "origin", "git@github.com:a/b.git")
         self.assertEqual(render.origin_url(), "git@github.com:a/b.git")
 
+    def branch(self, name, start=None):
+        self.git("checkout", "-q", "-b", name, *([start] if start else []))
+        self.commit(name + ".txt", name + "\n")
+        return self.git("rev-parse", "HEAD")
+
+    def stack(self, default="main"):
+        """feat-a and feat-b on the default branch, feat-b checked out; returns the three tips."""
+        return self.git("rev-parse", default), self.branch("feat-a"), self.branch("feat-b")
+
+    def push_all(self, head="main"):
+        origin = os.path.join(self._dir.name, "origin.git")
+        self.git("clone", "-q", "--bare", self.repo, origin)
+        self.git("remote", "add", "origin", origin)
+        self.git("fetch", "-q", "origin")
+        # A newer git sets origin/HEAD when it fetches; an older one leaves it unset.
+        self.git("update-ref", "--no-deref", "-d", "refs/remotes/origin/HEAD")
+        if head:
+            self.git("remote", "set-head", "origin", head)
+
+    def test_stack_layers_end_at_each_branch_between_the_default_branch_and_head(self):
+        self.assertIsNone(render.stack_layers())
+        main, a, b = self.stack()
+        self.assertEqual(render.stack_layers(), [main, a, b])
+        self.branch("feat-c")
+        self.commit("more.txt", "feat-c's first commit now has no branch\n")
+        top = self.git("rev-parse", "HEAD")
+        self.git("branch", "twin", a)
+        self.git("branch", "at-base", main)
+        self.git("tag", "tagged", "feat-c~1")
+        self.branch("side", a)
+        self.git("checkout", "-q", "feat-c")
+        self.assertEqual(render.stack_layers(), [main, a, b, top])
+        self.git("checkout", "-q", "feat-a")
+        self.assertEqual(render.stack_layers(), [main, a])
+
+    def test_stack_layers_count_a_remote_branch_a_merged_one_and_a_detached_head(self):
+        main, a, b = self.stack()
+        self.push_all()
+        self.git("branch", "-q", "-D", "feat-a")
+        self.assertEqual(render.stack_layers(), [main, a, b])
+        side = self.branch("side", main)
+        self.git("checkout", "-q", "feat-b")
+        self.git("merge", "-q", "--no-ff", "-m", "merge", "side")
+        merge = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "--detach")
+        self.commit("loose.txt", "loose\n")
+        layers = render.stack_layers()
+        self.assertEqual((layers[:2], set(layers[2:4]), layers[4:]),
+                         ([main, a], {b, side}, [merge, self.git("rev-parse", "HEAD")]))
+
+    def test_stack_starts_where_history_leaves_the_default_branch(self):
+        main, a, b = self.stack()
+        self.git("checkout", "-q", "main")
+        self.commit("later.txt", "main moved on\n")
+        self.git("checkout", "-q", "feat-b")
+        self.assertEqual(render.stack_layers(), [main, a, b])
+        self.push_all()
+        self.git("branch", "-q", "-f", "main", main)
+        self.assertEqual(render.stack_layers(), [main, a, b])
+        self.git("branch", "-q", "-f", "main", a)
+        self.assertEqual(render.stack_layers(), [a, b])
+        self.git("update-ref", "refs/remotes/origin/main", b + "~0")
+        self.assertIsNone(render.stack_layers())
+
+    def test_default_branch(self):
+        def found():
+            return render.default_branch(True)[0], render.default_branch(False)[0]
+        self.assertEqual(found(), ("main", "main"))
+        self.git("branch", "-m", "main", "master")
+        self.assertEqual(found(), ("master", None))
+        self.git("branch", "-m", "master", "trunk")
+        self.assertEqual(found(), (None, None))
+        self.git("branch", "-m", "trunk", "master")
+        self.push_all(head=None)
+        self.assertEqual(found(), ("origin/master", "origin/master"))
+        self.git("branch", "main")
+        self.git("push", "-q", "origin", "main")
+        self.assertEqual(found(), ("origin/main", "origin/main"))
+        self.git("remote", "set-head", "origin", "master")
+        self.assertEqual(found(), ("origin/master", "origin/master"))
+        self.assertEqual(render.default_branch(True)[1],
+                         ["refs/remotes/origin/master", "refs/heads/master"])
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/gone")
+        self.assertEqual(found(), ("origin/main", "origin/main"))
+        self.git("tag", "origin/main")
+        self.assertEqual(render.default_branch(True),
+                         ("origin/main", ["refs/remotes/origin/main", "refs/heads/main"]))
+        self.git("remote", "rename", "origin", "upstream")
+        self.assertEqual(found(), ("main", "main"))
+
+    def test_git_town_names_the_branch_beneath(self):
+        main, a, b = self.stack()
+        self.assertIsNone(render.branch_beneath())
+        self.git("config", "git-town-branch.feat-b.parent", "feat-a")
+        self.assertEqual(render.branch_beneath(), (a, "main"))
+        self.git("branch", "twin")
+        self.git("branch", "between", "feat-b~0")
+        self.assertEqual(render.branch_beneath(), (a, "main"))
+        for parent in ("main", "missing", "feat-b"):
+            with self.subTest(parent=parent):
+                self.git("config", "git-town-branch.feat-b.parent", parent)
+                self.assertIsNone(render.branch_beneath())
+        self.git("config", "git-town-branch.feat-b.parent", "feat-a")
+        self.git("checkout", "-q", "--detach")
+        self.assertIsNone(render.branch_beneath())
+        self.git("checkout", "-q", "feat-a")
+        self.commit("moved.txt", "the branch beneath moved on\n")
+        self.git("checkout", "-q", "feat-b")
+        self.assertIsNone(render.branch_beneath())
+
+    def test_tags_named_as_the_branches_change_nothing(self):
+        main, a, b = self.stack()
+        self.git("config", "git-town-branch.feat-b.parent", "feat-a")
+        self.git("tag", "feat-b", main)
+        self.git("tag", "feat-a", main)
+        self.assertEqual(render.branch_beneath(), (a, "main"))
+        self.git("config", "--unset", "git-town-branch.feat-b.parent")
+        self.git("update-ref", "refs/branch-metadata/feat-b", main)
+        self.assertEqual(render.branch_beneath(), (a, "main"))
+        self.assertEqual(render.stack_layers(), [main, a, b])
+
+    def test_git_town_parent_on_origin_and_the_default_branch_there(self):
+        main, a, b = self.stack()
+        self.git("config", "git-town-branch.feat-b.parent", "feat-a")
+        self.push_all()
+        self.assertEqual(render.branch_beneath(), (a, "origin/main"))
+        self.git("branch", "-q", "-D", "feat-a")
+        self.assertEqual(render.branch_beneath(), (a, "origin/main"))
+
+    def test_graphite_makes_the_nearest_branch_the_one_beneath(self):
+        main, a, b = self.stack()
+        c = self.branch("feat-c")
+        for mark in ("record", "repository"):
+            with self.subTest(mark=mark):
+                if mark == "record":
+                    self.git("update-ref", "refs/branch-metadata/feat-c", main)
+                else:
+                    self.git("update-ref", "-d", "refs/branch-metadata/feat-c")
+                    with open(os.path.join(".git", ".graphite_repo_config"), "w") as f:
+                        f.write("{}")
+                self.assertEqual(render.branch_beneath(), (b, "main"))
+        self.git("config", "git-town-branch.feat-c.parent", "feat-a")
+        self.assertEqual(render.branch_beneath(), (a, "main"))
+        self.git("config", "git-town-branch.feat-c.parent", "missing")
+        self.assertIsNone(render.branch_beneath())
+        self.git("config", "--unset", "git-town-branch.feat-c.parent")
+        self.git("branch", "twin")
+        self.assertIsNone(render.branch_beneath())
+        self.git("branch", "-q", "-D", "twin")
+        self.push_all()
+        self.assertEqual(render.branch_beneath(), (b, "origin/main"))
+        self.git("branch", "-q", "-D", "feat-b")
+        self.assertIsNone(render.branch_beneath())
+        self.git("checkout", "-q", "feat-a")
+        self.assertIsNone(render.branch_beneath())
+
+    def test_no_branch_beneath_where_only_a_local_master_is_the_default(self):
+        self.git("branch", "-m", "main", "master")
+        self.stack("master")
+        self.git("config", "git-town-branch.feat-b.parent", "feat-a")
+        self.assertIsNone(render.branch_beneath())
+        self.assertEqual(len(render.stack_layers()), 3)
+
+    def test_the_command_line_reads_the_stack(self):
+        main, a, b = self.stack()
+        self.git("config", "git-town-branch.feat-b.parent", "feat-a")
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out):
+            render.main(["--", "--stack"])
+        self.assertEqual(out.getvalue(), render.render(["--stack"], layers=[main, a, b]))
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out):
+            render.main([])
+        self.assertEqual(out.getvalue(), render.render([], beneath=(a, "main")))
+
     def test_review_md_on_the_default_branch_is_followed(self):
         self.commit("ReView.md", "rules\n")
         self.with_default_branch()
@@ -308,10 +522,8 @@ class CommandLine(unittest.TestCase):
                             self.run_main("--no-git", "--model=claude-sonnet-5-6"))
         self.assertEqual(self.run_main("--no-git"), self.run_main("--no-git", "--model=claude-sonnet-5-6"))
 
-    def test_stack_exits_with_a_message(self):
-        with self.assertRaises(SystemExit) as exit_:
-            self.run_main("--no-git", "--", "--stack")
-        self.assertIn("--stack is not reproduced", str(exit_.exception))
+    def test_stack_without_a_repository_is_an_ordinary_review(self):
+        self.assertEqual(self.run_main("--no-git", "--", "--stack"), render.render([]))
 
     def test_session_effort_only_from_the_option(self):
         self.assertEqual(self.run_main("--no-git", "--session-effort=low"),
