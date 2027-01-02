@@ -272,6 +272,8 @@ class Repository(unittest.TestCase):
         self.git("clone", "-q", "--bare", self.repo, origin)
         self.git("remote", "add", "origin", origin)
         self.git("fetch", "-q", "origin")
+        # A newer git sets origin/HEAD when it fetches; an older one leaves it unset.
+        self.git("update-ref", "--no-deref", "-d", "refs/remotes/origin/HEAD")
         if head:
             self.git("remote", "set-head", "origin", head)
 
