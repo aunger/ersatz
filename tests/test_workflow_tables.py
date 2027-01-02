@@ -183,6 +183,9 @@ class SharedTablesTest(unittest.TestCase):
         any_file = lowered(label for label, rule in rules.items() if rule["mode"] == "any-file")
         self.assertTrue(any_file)
         self.assertEqual(lowered(table("label-by-title.yml", "skip-on-pull-requests")), any_file)
+        titled = lowered(label for label in table("label-by-title.yml", "rules")
+                         if label.lower().startswith("plugin: "))
+        self.assertEqual(titled, any_file)
         excluded = lowered(table("propagate-issue-labels.yml", "excluded-labels"))
         self.assertLessEqual(any_file, excluded)
 

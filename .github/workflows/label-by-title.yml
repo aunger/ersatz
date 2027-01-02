@@ -12,6 +12,12 @@ name: Label issue/PR by title
 # that the two tables, and propagate-issue-labels.yml's `excluded-labels`,
 # agree on them. Adapted from aunger/dot-and-tilde's table.
 #
+# A plugin's rule is its name as a word, so it also fires where the word
+# means something else: "ersatz" for this repository or its marketplace, and
+# "extracts" as a verb. The .claude/ersatz-tools pin is the one such use the
+# rule leaves out. A label that does not belong is taken off by hand, and
+# comes back only if the title is edited.
+#
 # Runs on "opened", or on "edited" when the title itself changed
 # (github.event.changes.title is present only then), so a body or base-branch
 # edit does not re-run it.
@@ -65,7 +71,7 @@ jobs:
                 "(\\b|_)extracts(\\b|_)"
               ],
               "plugin: ersatz": [
-                "(\\b|_)ersatz(\\b|_)"
+                "(\\b|_)ersatz(?![-_]tools)(\\b|_)"
               ]
             }
           skip-on-pull-requests: |

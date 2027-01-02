@@ -12,6 +12,10 @@ name: Label PR by changed files
 # never copies them;
 # tests/test_workflow_tables.py checks that the tables agree, and that every
 # plugin in .claude-plugin/marketplace.json has its rule here.
+# A plugin's label goes by its own directory alone: a pull request that
+# changes only what serves the plugins from outside, such as tools/capture or
+# tools/derive.py, gets neither label, and one added by hand is taken off at
+# the next push.
 # Adapted from aunger/dot-and-tilde's table.
 #
 # A separate workflow from label-by-title.yml because the two want different
