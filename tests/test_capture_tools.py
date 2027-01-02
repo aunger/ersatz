@@ -19,6 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "tools", "capture"))
 import capture  # noqa: E402
 import cases  # noqa: E402
+import in_repository  # noqa: E402
 import stub_api  # noqa: E402
 
 
@@ -156,8 +157,8 @@ class ScratchRepository(unittest.TestCase):
         self.assertEqual(commit, "81d988fc9dc41b427b1aa08f860612cc246dd7ca")
 
 
-class Run(unittest.TestCase):
-    """capture.run() with a stand-in for claude that makes one request and prints the reply."""
+class StandIn:
+    """Puts a stand-in for claude, which makes one request and prints the reply, at bin/claude."""
 
     CLAUDE = """#!%s
 import json, os, sys, urllib.request
@@ -183,6 +184,10 @@ sys.exit(3 if "--fail" in sys.argv else 0)
         with open("bin/claude", "w", encoding="utf-8") as f:
             f.write(self.CLAUDE)
         os.chmod("bin/claude", 0o755)
+
+
+class Run(StandIn, unittest.TestCase):
+    """capture.run() with the stand-in for claude."""
 
     def test_a_relative_path_to_claude_runs_in_the_scratch_repository(self):
         requests, printed, commit, branches = capture.run_in_scratch(
@@ -216,6 +221,50 @@ sys.exit(3 if "--fail" in sys.argv else 0)
             '-p /x with {"codeReviewLastEffort": "xhigh", "codeReviewLastMaxFindings": 3}')
         case = {"arguments": "", "options": {"last_level": None, "last_max_findings": None}}
         self.assertEqual(cases.run_case("bin/claude", "x", case)["text"], "-p /x")
+
+
+class InRepository(StandIn, unittest.TestCase):
+    """in_repository.py with the stand-in for claude, and renderers that echo their arguments."""
+
+    RENDER = "import sys\nprint('--model', sys.argv[1].split('=')[1], '-p /x', *sys.argv[3:], end='')\n"
+
+    def setUp(self):
+        super().setUp()
+        for name, text in (("same.py", self.RENDER), ("other.py", self.RENDER.replace("/x", "/y")),
+                           ("broken.py", "import sys\nsys.exit('no')\n")):
+            with open(name, "w", encoding="utf-8") as f:
+                f.write(text)
+
+    def test_steps_are_run_in_the_scratch_repository(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo = in_repository.build(root, [["checkout", "-q", "-b", "feat"],
+                                              ["sh", "echo x > x.txt && git add -A && git commit -q -m x"]],
+                                       origin="git@github.com:a/b.git")
+            self.assertEqual(capture.git(repo, "log", "--format=%s", "main..feat"), "x")
+            self.assertEqual(capture.git(repo, "remote", "get-url", "origin"), "git@github.com:a/b.git")
+            commit = capture.git(repo, "rev-parse", "main")
+            self.assertEqual(in_repository.by_branch(repo, "from %s on" % commit), "from <main> on")
+
+    def test_a_renderer_is_compared_with_what_claude_sends_there(self):
+        run = {"setup": "s", "arguments": "a b", "model": "m"}
+        self.assertEqual(in_repository.differences("bin/claude", "same.py", "x", run, []), "")
+        self.assertIn("+--model m -p /x a b",
+                      in_repository.differences("bin/claude", "other.py", "x", run, []))
+        self.assertIn("the renderer failed: no",
+                      in_repository.differences("bin/claude", "broken.py", "x", run, []))
+        self.assertIn("failed: ", in_repository.differences("bin/missing", "same.py", "x", run, []))
+        self.assertIn("failed: ", in_repository.differences("bin/claude", "same.py", "x", run, [["no-such"]]))
+
+    def test_the_command_counts_the_runs_that_differ(self):
+        with open("runs.json", "w", encoding="utf-8") as f:
+            json.dump({"setups": {"s": []}, "runs": [{"setup": "s", "arguments": "a", "model": "m"},
+                                                     {"setup": "s", "arguments": "b", "model": "m"}]}, f)
+        for render, count, status in (("same.py", "0 of 2 runs differ", 0), ("other.py", "2 of 2 runs differ", 1)):
+            out = io.StringIO()
+            with mock.patch("sys.stdout", out), self.assertRaises(SystemExit) as exit_:
+                in_repository.main(["--claude", "bin/claude", "--render", render, "--skill", "x", "runs.json"])
+            self.assertIn(count, out.getvalue())
+            self.assertEqual(exit_.exception.code, status)
 
 
 class SkillText(unittest.TestCase):
