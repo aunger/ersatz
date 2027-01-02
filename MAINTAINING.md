@@ -116,15 +116,15 @@ python3 tools/capture/capture.py --claude "$claude" --model claude-opus-5-6 --gi
 `npm ci` there installs the version CI validates with.
 Install any other version beside it with `npm install --prefix <directory> @anthropic-ai/claude-code@<version>`.
 
-What a capture can vary: the prompt, the model, the session's effort level, whether the Agent tool is available, the origin remote's URL, and a `REVIEW.md` on the default branch or off it.
+What a capture can vary: the prompt, the model, the session's effort level, whether the Agent tool is available, the origin remote's URL, a `REVIEW.md` on the default branch or off it, and the level and limit typed last, which Claude Code keeps in its settings file.
 `capture.py --reply` makes the stub answer with a given text and shows what Claude Code prints, which is how to see what the harness does to a skill's reply.
 `--dump` keeps every request the stub gets, whole, for reading the system prompt, the tool list and the skill listing, and keeps them when the run fails.
 
 What it cannot do:
 
 - **Feature flags.** The stub run is not signed in, so a variant gated by a server-side flag does not show.
-- **An interactive session.** `claude -p` starts fresh each time, so what a session remembers between reviews does not show.
-  On 2.1.340 a pseudo-terminal driver captured those; on 2.1.358 it could not start a second review, and was not kept.
+- **An interactive session.** `claude -p` runs one prompt and exits, so whatever only a second prompt in one live session shows is not seen.
+  So far that is one newline: on 2.1.340 every review after the first in a session ended with one more.
 - **A real pull request.** The scratch repository has no GitHub or GitLab behind it; the text for a pull request target is captured, and whatever the harness would fetch is not.
 
 ## Re-baselining `extracts`
@@ -155,8 +155,6 @@ This is the procedure that took `code-review` from 2.1.340 to 2.1.358 on 2027-01
    Ask what the harness now does that is not text: with `--reply`, with the changelog, and by reading the whole request.
    Each such thing goes under "What Claude Code does outside the prompt" or "Not captured, or not reproduced" in PROVENANCE.md, and is tried again at the next baseline.
 8. **Record the cases** with `cases.py record`, replacing the cases file.
-   Name the old cases file after the corpus, and `record` carries over its interactive cases, which cannot be captured again, as they are.
-   Take out by hand any of them that the new `render.py` no longer reproduces, and mark the rest with the version they came from.
 9. **Update the words**: the skill's description and argument hint, PROVENANCE.md's source, inputs, gaps and modifications, and the README's table.
 10. **Carry the change into `ersatz`**, as the next section says.
 11. **Run the tests** as the README's "Testing" section says, and check that `tests/claude-code/package.json` pins the version PROVENANCE.md names, or say in PROVENANCE.md why it does not.
@@ -164,8 +162,7 @@ This is the procedure that took `code-review` from 2.1.340 to 2.1.358 on 2027-01
 ```bash
 python3 tools/capture/cases.py capture --claude "$claude" --skill code-review new-cases.json > corpus.json
 python3 tools/capture/cases.py compare plugins/extracts/skills/code-review/render.py corpus.json
-python3 tools/capture/cases.py record corpus.json plugins/extracts/tests/code_review_cases.json > new-recorded.json
-mv new-recorded.json plugins/extracts/tests/code_review_cases.json
+python3 tools/capture/cases.py record corpus.json > plugins/extracts/tests/code_review_cases.json
 ```
 
 ## Carrying a change into `ersatz`

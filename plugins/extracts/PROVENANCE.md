@@ -65,17 +65,19 @@ The prompt is the last text block of the first user message of that request.
   On 2.1.358, 190 of those 207 sent a different text with the default model.
   The inputs behind the differences were then varied together, not one at a time, over 1,102 distinct runs on five models.
   A review of this copy then led to about 2,600 more runs, with the origin remote's URL as a new input, of which 561 are kept as cases.
+  What was typed last turned out to be two values in Claude Code's settings file, which a run with `-p` reads: 910 runs with those values set are all as `render.py` had them from 2.1.340, and 591 are kept as cases.
 
 The built-in runs as a forked `general-purpose` subagent, and sets that subagent's reasoning effort to the review's level.
 Its prompt was found to depend on:
 
-- **The effort level**: the first word if it is `low`, `medium`, `high`, `xhigh` or `max`, in any letter case; otherwise the level typed last in the same interactive session, with a note saying so; otherwise the session's effort level.
+- **The effort level**: the first word if it is `low`, `medium`, `high`, `xhigh` or `max`, in any letter case; otherwise the level typed last in an interactive session, with a note saying so; otherwise the session's effort level.
+  Claude Code keeps that level in `~/.claude.json`, as `codeReviewLastEffort`, so it holds for every later session of the user.
   `medium` sends the `high` text.
   `ultra` sends the `max` text under a note that cloud review is unavailable, or, with `--fix`, a note that a local review is running and applying its findings.
 - **Whether the Agent tool is available**, at `max` only.
 - **`--max-findings`**: a whole number above zero, `all` or `default`, which changes the limit wherever the text names it and, at `high` and `xhigh`, the fewest findings it asks for.
   Any other value adds a note that it was ignored.
-  An interactive session remembers the last value and adds a note when it reuses it.
+  An interactive session saves the value, as `codeReviewLastMaxFindings` in the same file, and a review that gives none reuses it with a note.
 - **`--fix` and `--comment`**, each adding a section, and each changing what the text says to do when a pull request's diff cannot be read.
 - **The model**, below `max`.
   Claude Code hides findings graded `nit` or `pre_existing` from a review by a model whose ID has `claude-fable` in it, or `claude-opus-` followed by version 5.5 or later.
@@ -102,7 +104,9 @@ Neither was tried again on 2.1.358.
 Four things the built-in does are not in its prompt, so no copy of the prompt carries them:
 
 - It sets the reviewer's reasoning effort to the review's level.
-- An interactive session remembers the level and the `--max-findings` value typed last.
+- An interactive session saves the level and the `--max-findings` value typed last in `~/.claude.json`, and takes them out again for `--max-findings default`.
+  `ultra` is not saved as a level, and a session run with `-p` reads the two values and saves nothing.
+  A saved level other than the five, in lower case, and a saved limit other than a whole number above zero or `all`, are passed over as if nothing were saved.
 - On the models named above, it removes the hidden findings from the reviewer's reply before the user sees it.
   With the stub answering a review with a list of six graded findings, `claude -p "/code-review"` on `claude-opus-5-6` printed four: the `important` one, and the three whose category was `security` or `review-md`.
   With `--include-nits --include-pre-existing`, at `max`, or on `claude-sonnet-5-6`, it printed all six.
@@ -114,10 +118,9 @@ Four things the built-in does are not in its prompt, so no copy of the prompt ca
   In a scratch repository with git-town's `git-town-branch.<name>.parent` settings, a review with no target opened with a section saying the checked-out branch is one layer of a stack, and naming the commit beneath it.
   `--stack` opened with a section listing a `git diff` command for each layer, in a repository with those settings and in one without them.
   `render.py` reproduces neither: it refuses `--stack`, and does not look for a stack.
-- **What an interactive session remembers, on 2.1.358.**
-  An interactive 2.1.358 session runs the review as a background agent, and the pseudo-terminal driver could not get it to start a second review.
-  The notes for a remembered level or limit are therefore those of 2.1.340: 14 of its 16 such runs are kept as cases, marked `"captured": "2.1.340"`, and the two with a target were dropped because a target's text has changed since.
-  Two phrases of those notes were searched for in both binaries and found in both, which suggests, and does not show, that the notes are unchanged.
+- **A second review in one interactive session, on 2.1.358.**
+  On 2.1.340 every run after the first in one interactive session ended with one more newline.
+  An interactive 2.1.358 session runs the review as a background agent, and the pseudo-terminal driver could not get it to start a second review, so that was not seen again.
 - **Models without a level.**
   `claude-opus-4-5` got the `high` text for `xhigh` and `max`.
   `render.py` gives each level its own text whatever the model.
@@ -152,7 +155,7 @@ Four things the built-in does are not in its prompt, so no copy of the prompt ca
 - **The description.** It says the level defaults to the session's, not to the one typed last, and leaves out that `--max-findings` is remembered.
   Where the built-in's says that nits and earlier bugs are left out on some models, it says that `--fix` and `--comment` leave them alone, which is the part a plugin can keep.
   `when_to_use` and the argument hint leave out `--stack`.
-- **Nothing is remembered.** `render.py`'s `render()` can add the notes for a remembered level or limit (its `last_level` and `last_max_findings` parameters, which the cases from 2.1.340 test), but its command line does not take them: the forked reviewer cannot see earlier turns.
+- **Nothing is remembered.** `render.py`'s `render()` can add the notes for a remembered level or limit (its `last_level` and `last_max_findings` parameters, which the cases test), but its command line does not take them, and it does not read `~/.claude.json`, where Claude Code keeps them.
 - **The reviewer's reasoning effort** stays the session's, since a skill cannot set it per run.
 - **No finding is hidden.** The reviewer's whole list reaches the session, on every model.
 - **`--stack` is refused**, with a message saying to review each branch on its own.

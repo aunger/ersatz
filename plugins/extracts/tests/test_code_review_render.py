@@ -2,8 +2,8 @@
 """The code-review skill's render.py prints what Claude Code's /code-review sends.
 
 code_review_cases.json lists runs of the built-in /code-review in Claude Code
-2.1.358, and a few of 2.1.340 marked "captured": the arguments typed, what
-else the prompt depended on, and the SHA-256 of the prompt it sent
+2.1.358: the arguments typed, what else the prompt depended on, and the
+SHA-256 of the prompt it sent
 (PROVENANCE.md in the plugin root says how they were captured). The first test
 renders each one and compares hashes, so a change to render.py or to a file in
 parts/ that alters any captured prompt fails here. The hashes stand in for the
