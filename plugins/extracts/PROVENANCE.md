@@ -66,6 +66,7 @@ The prompt is the last text block of the first user message of that request.
   The inputs behind the differences were then varied together, not one at a time, over 1,102 distinct runs on five models.
   A review of this copy then led to about 2,600 more runs, with the origin remote's URL as a new input, of which 561 are kept as cases.
   What was typed last turned out to be two values in Claude Code's settings file, which a run with `-p` reads: 910 runs with those values set are all as `render.py` had them from 2.1.340, and 591 are kept as cases.
+  For stacks of branches, about 300 runs in repositories of about 100 shapes were each compared with what `render.py` printed in the same repository, and 216 runs in four fixed shapes are kept as cases.
 
 The built-in runs as a forked `general-purpose` subagent, and sets that subagent's reasoning effort to the review's level.
 Its prompt was found to depend on:
@@ -85,7 +86,20 @@ Its prompt was found to depend on:
   Every other model tried, `claude-mythos-5-2` among them, gets the text without these.
 - **`--include-nits` and `--include-pre-existing`**, for those models: each takes its grade out of the sentence on what the user is not shown, and both together take the additions away, but for one line on a diff that could not be read.
 - **`--post`**, which adds a note that it applies only to the cloud review.
-  `--no-post` and `--stack` are taken out of the arguments without a note (see below for `--stack`).
+  `--no-post` is taken out of the arguments without a note.
+- **A stack of branches.**
+  `--stack`, with no target, puts a section before everything but the notes: a `git diff` command for each layer of the stack, and how to review layers.
+  Every commit between the default branch and `HEAD` that a branch points at, local or on a remote, ends a layer, and `HEAD` ends the last, on a branch or not.
+  A tag, a branch at the commit where the stack starts, and what git-town or Graphite say of the branches count for nothing there.
+  The stack starts where `HEAD`'s history leaves the default branch: origin's, by `origin/HEAD` or else as `origin/main` or `origin/master`, or the local branch of the same name, whichever is nearer to `HEAD`; with none on origin, the local `main`, or else the local `master`.
+  Fewer than two layers get no section, and more than 30 keep the top 30, the lowest of which then holds the rest.
+  The section is the same at every level, but for a sentence on the limit for each branch, which goes when `--max-findings` or a saved limit sets one, and with `--comment` the posting section is another one, for GitHub or for GitLab by the origin.
+- **The checked-out branch as one layer.**
+  Without `--stack` and without a target, a repository that says the branch is stacked on another gets a shorter section, which names the last commit of the branch beneath and the default branch, and which `--comment` adds one sentence to.
+  git-town says so with a `git-town-branch.<branch>.parent` setting, and the branch beneath is the one it names, local or else origin's.
+  Graphite says so with a record for the branch under `refs/branch-metadata/`, or with its repository file, `.graphite_repo_config` in the git directory; the branch beneath is then the nearest commit below `HEAD` that a branch points at, and counts only if a local branch does.
+  Nothing is added when that commit is not between the default branch and `HEAD`, when another local branch points at `HEAD`, when `HEAD` is on no branch, when git-town names a branch that is missing (even if Graphite's marks are there), or when the default branch is only a local `master`.
+  A target takes away both sections, `--stack` or not.
 - **The target**, which is everything else typed, with any backtick removed, and a leading `#` and the spaces after it.
   A number, `#`number or `!`number, or the URL of a GitHub pull request, a pull request on another GitHub host or a GitLab merge request, as its first word adds instructions for fetching that diff.
   A pull request URL is github.com's when its host is `github.com` or `www.github.com` in any letter case, with or without a port; a host that ends in `:` with no port makes the word an ordinary target.
@@ -111,13 +125,16 @@ Four things the built-in does are not in its prompt, so no copy of the prompt ca
   With the stub answering a review with a list of six graded findings, `claude -p "/code-review"` on `claude-opus-5-6` printed four: the `important` one, and the three whose category was `security` or `review-md`.
   With `--include-nits --include-pre-existing`, at `max`, or on `claude-sonnet-5-6`, it printed all six.
 - With `--stack`, or where the checked-out branch has a Graphite or git-town parent, it works out the stack's branches and their commits before the review starts, and puts them in the prompt.
+  `render.py` does the same from the repository, by the rules above.
 
 ### Not captured, or not reproduced
 
-- **Stacks of branches.**
-  In a scratch repository with git-town's `git-town-branch.<name>.parent` settings, a review with no target opened with a section saying the checked-out branch is one layer of a stack, and naming the commit beneath it.
-  `--stack` opened with a section listing a `git diff` command for each layer, in a repository with those settings and in one without them.
-  `render.py` reproduces neither: it refuses `--stack`, and does not look for a stack.
+- **Stacks as the tools themselves make them.**
+  Neither git-town nor Graphite was run: the settings, the record and the repository file were written by hand, in the forms named above, and the record's contents turned out not to matter.
+  What Graphite or git-town write besides, and a stack made by either in a repository with worktrees, were not tried.
+- **Branches that are not in a line.**
+  Where two branches that neither holds the other were merged below `HEAD`, both end a layer; the order the built-in gives them was not pinned down, and `render.py` takes git's.
+- **A default branch that is neither origin's nor a local `main` or `master`**, such as one on another remote alone, got no section from the built-in; other names were not tried.
 - **A second review in one interactive session, on 2.1.358.**
   On 2.1.340 every run after the first in one interactive session ended with one more newline.
   An interactive 2.1.358 session runs the review as a background agent, and the pseudo-terminal driver could not get it to start a second review, so that was not seen again.
@@ -154,9 +171,7 @@ Four things the built-in does are not in its prompt, so no copy of the prompt ca
   The reviewer says whether it has the Agent tool, and which model it is if its instructions say; `render.py` reads the repository and takes the session's effort level from `SKILL.md`.
 - **The description.** It says the level defaults to the session's, not to the one typed last, and leaves out that `--max-findings` is remembered.
   Where the built-in's says that nits and earlier bugs are left out on some models, it says that `--fix` and `--comment` leave them alone, which is the part a plugin can keep.
-  `when_to_use` and the argument hint leave out `--stack`.
 - **Nothing is remembered.** `render.py`'s `render()` can add the notes for a remembered level or limit (its `last_level` and `last_max_findings` parameters, which the cases test), but its command line does not take them, and it does not read `~/.claude.json`, where Claude Code keeps them.
 - **The reviewer's reasoning effort** stays the session's, since a skill cannot set it per run.
 - **No finding is hidden.** The reviewer's whole list reaches the session, on every model.
-- **`--stack` is refused**, with a message saying to review each branch on its own.
 - **The extra newline** of later runs in one interactive session is left out.
