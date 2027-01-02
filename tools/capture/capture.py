@@ -8,7 +8,7 @@ the last request Claude Code made.
 
     capture.py --claude PATH [--no-agent] [--effort LEVEL] [--model MODEL]
                [--gitlab | --origin URL] [--review-md NAME | --review-md-not-followed]
-               [--last-level LEVEL] [--last-max-findings N]
+               [--last-level LEVEL] [--last-max-findings N] [--stack KIND]
                [--reply TEXT] [--dump DIR] -- PROMPT
 
 PROMPT is what a user would type, such as "/simplify" or "/code-review low".
@@ -41,6 +41,7 @@ GIT_ENV = {
 
 
 GITLAB_URL = "https://gitlab.com/a/b.git"
+STACKS = ("plain", "git-town", "graphite", "graphite-repo")
 # Seconds one run of claude may take.
 TIMEOUT = 300
 
@@ -53,14 +54,41 @@ def git(cwd, *args):
                           text=True, env={**env, **GIT_ENV}).stdout.strip()
 
 
-def make_repository(root, gitlab=False, review_md=None, origin=None):
+def stack_branches(repo, stack):
+    """Stack three branches on main, b1 to b3 with one commit each, and check out b3.
+
+    `stack` is how the repository says that they are a stack: "git-town" by
+    that tool's parent setting for each branch, "graphite" by a record of
+    that tool's for b3, "graphite-repo" by that tool's repository file alone,
+    and "plain" not at all.
+    """
+    below = "main"
+    for name in ("b1", "b2", "b3"):
+        git(repo, "checkout", "-q", "-b", name)
+        pathlib.Path(repo, name + ".py").write_text('print("%s")\n' % name, encoding="utf-8")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", name)
+        if stack == "git-town":
+            git(repo, "config", "git-town-branch.%s.parent" % name, below)
+        below = name
+    if stack == "graphite":
+        record = pathlib.Path(repo, ".git", "record.json")
+        record.write_text('{"parentBranchName": "b2"}', encoding="utf-8")
+        git(repo, "update-ref", "refs/branch-metadata/b3", git(repo, "hash-object", "-w", str(record)))
+        record.unlink()
+    elif stack == "graphite-repo":
+        pathlib.Path(repo, ".git", ".graphite_repo_config").write_text('{"trunk": "main"}', encoding="utf-8")
+
+
+def make_repository(root, gitlab=False, review_md=None, origin=None, stack=None):
     """Make a scratch repository in `root` with one commit and one uncommitted change.
 
     origin is the URL to give its origin remote, and gitlab stands for one
     on gitlab.com. review_md is None, "not followed"
     (a committed REVIEW.md where git does not know origin's default branch),
-    or the name of a file to commit to origin's default branch. Returns the
-    repository's path and, in the last case, origin/HEAD's commit.
+    or the name of a file to commit to origin's default branch. stack, one of
+    STACKS, adds the branches of stack_branches(). Returns the repository's
+    path and, where review_md names a file, origin/HEAD's commit.
     """
     repo = os.path.join(root, "repo")
     os.mkdir(repo)
@@ -83,6 +111,8 @@ def make_repository(root, gitlab=False, review_md=None, origin=None):
             git(repo, "remote", "set-url", "origin", url)
     elif url:
         git(repo, "remote", "add", "origin", url)
+    if stack:
+        stack_branches(repo, stack)
     with open(os.path.join(repo, "a.py"), "a", encoding="utf-8") as f:
         f.write('print("b")\n')
     return repo, commit
@@ -157,14 +187,19 @@ def run(claude, prompt, cwd, agent=True, effort=None, model=None, reply="ok", du
     return requests, done.stdout
 
 
-def run_in_scratch(claude, prompt, gitlab=False, review_md=None, origin=None, **options):
-    """run() in a new scratch repository: make_repository() takes gitlab, review_md and origin.
+def run_in_scratch(claude, prompt, gitlab=False, review_md=None, origin=None, stack=None,
+                   **options):
+    """run() in a new scratch repository: make_repository() takes the options named here.
 
-    Returns run()'s two values and make_repository()'s commit.
+    Returns run()'s two values, make_repository()'s commit, and the commit of
+    each local branch by the branch's name.
     """
     with tempfile.TemporaryDirectory() as root:
-        repo, commit = make_repository(root, gitlab=gitlab, review_md=review_md, origin=origin)
-        return run(claude, prompt, repo, **options) + (commit,)
+        repo, commit = make_repository(root, gitlab=gitlab, review_md=review_md, origin=origin,
+                                       stack=stack)
+        listed = git(repo, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads")
+        branches = dict(line.split() for line in listed.splitlines())
+        return run(claude, prompt, repo, **options) + (commit, branches)
 
 
 def main(argv):
@@ -178,6 +213,8 @@ def main(argv):
     parser.add_argument("--review-md", metavar="NAME", help="commit this file to origin's default branch")
     parser.add_argument("--review-md-not-followed", action="store_true",
                         help="commit a REVIEW.md where git does not know origin's default branch")
+    parser.add_argument("--stack", choices=STACKS,
+                        help="stack three branches on main, recorded as a stack in this way")
     parser.add_argument("--last-level", metavar="LEVEL",
                         help="the level typed last, as an interactive session would have saved it")
     parser.add_argument("--last-max-findings", metavar="N",
@@ -190,9 +227,9 @@ def main(argv):
     limit = options.last_max_findings
     limit = int(limit) if limit and limit.isdigit() else limit
     try:
-        requests, printed, _ = run_in_scratch(
+        requests, printed, _, _ = run_in_scratch(
             options.claude, options.prompt, gitlab=options.gitlab, review_md=review_md,
-            origin=options.origin,
+            origin=options.origin, stack=options.stack,
             agent=not options.no_agent, effort=options.effort, model=options.model,
             reply=options.reply or "ok", dump=options.dump,
             settings=remembered(options.last_level, limit))

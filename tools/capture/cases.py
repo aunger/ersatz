@@ -8,8 +8,12 @@ on gitlab.com, https://gitlab.com/a/b.git unless `origin` names another),
 `origin` (the origin's URL, which render() needs to tell whether a web address
 is in the same repository), `review_md` ("not followed", or [commit, file
 name] for a file on origin's default branch; the commit is filled in by the
-capture), and `last_level` and `last_max_findings` (what was typed last to
-/code-review, as an interactive session saves it in ~/.claude.json).
+capture), `last_level` and `last_max_findings` (what was typed last to
+/code-review, as an interactive session saves it in ~/.claude.json), and
+`layers` and `beneath`, which say what render() should find in a stack of
+branches: a commit in them may be given as the name of its branch. A case may
+also have `stack`, beside its options: how capture.py's stack of three
+branches is recorded ("plain", "git-town", "graphite" or "graphite-repo").
 A recorded case also has `sha256`, the hash of the text Claude Code sent.
 
     cases.py capture --claude PATH --skill NAME [--jobs N] CASES.json > CORPUS.json
@@ -54,30 +58,43 @@ def load(paths):
 
 def case_key(case):
     """What makes two cases the same run."""
-    return json.dumps([case["arguments"], case["options"]], sort_keys=True)
+    return json.dumps([case["arguments"], case["options"], case.get("stack")], sort_keys=True)
+
+
+def named(case, **more):
+    """A new case with the arguments, options and stack of `case`, and `more`."""
+    kept = {name: case[name] for name in ("arguments", "options", "stack") if name in case}
+    return {**kept, **more}
 
 
 def run_case(claude, skill, case):
     """Run one case; return it with `text`, or with `error`."""
     options = dict(case["options"])
+    case = named(case, options=options)
     review_md = options.get("review_md")
     name = review_md if review_md in (None, "not followed") else review_md[1]
     try:
-        requests, _, commit = capture.run_in_scratch(
+        requests, _, commit, branches = capture.run_in_scratch(
             claude, ("/%s %s" % (skill, case["arguments"])).strip(),
             gitlab=bool(options.get("gitlab_repo")), review_md=name, origin=options.get("origin"),
+            stack=case.get("stack"),
             agent=options.get("agent", True), effort=options.get("session_effort"),
             model=options.get("model"),
             settings=capture.remembered(options.get("last_level"), options.get("last_max_findings")))
     except (RuntimeError, OSError, subprocess.TimeoutExpired) as error:
-        return {"arguments": case["arguments"], "options": options, "error": str(error)[-500:]}
+        return named(case, error=str(error)[-500:])
     if commit:
         options["review_md"] = [commit, name]
+    # A commit in these two may be given as the name of the branch it ends.
+    if options.get("layers"):
+        options["layers"] = [branches.get(commit, commit) for commit in options["layers"]]
+    if options.get("beneath"):
+        options["beneath"] = [branches.get(options["beneath"][0], options["beneath"][0]),
+                              options["beneath"][1]]
     # The model Claude Code sent stands in for an alias such as "opus".
     if "model" in options:
         options["model"] = requests[-1]["body"].get("model", options["model"])
-    return {"arguments": case["arguments"], "options": options,
-            "text": capture.skill_text(requests[-1])}
+    return named(case, text=capture.skill_text(requests[-1]))
 
 
 def run_cases(claude, skill, cases, jobs):
@@ -122,8 +139,7 @@ def record(corpus):
     for case in corpus:
         if "text" in case and case_key(case) not in seen:
             seen.add(case_key(case))
-            cases.append({"arguments": case["arguments"], "options": case["options"],
-                          "sha256": sha256(case["text"])})
+            cases.append(named(case, sha256=sha256(case["text"])))
     return cases
 
 

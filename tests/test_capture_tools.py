@@ -113,6 +113,40 @@ class ScratchRepository(unittest.TestCase):
         self.assertEqual(capture.git(repo, "remote", "get-url", "origin"), url)
         self.assertIsNone(commit)
 
+    def test_a_stack_of_three_branches_recorded_in_each_way(self):
+        tips = None
+        for stack in capture.STACKS:
+            with self.subTest(stack=stack):
+                repo, _ = self.make(stack=stack)
+                self.assertEqual(capture.git(repo, "symbolic-ref", "--short", "HEAD"), "b3")
+                self.assertEqual(capture.git(repo, "rev-list", "--count", "main..b3"), "3")
+                self.assertEqual(capture.git(repo, "status", "--short"), "M a.py")
+                now = capture.git(repo, "rev-parse", "main", "b1", "b2", "b3")
+                tips = tips or now
+                self.assertEqual(now, tips)
+                settings = capture.git(repo, "config", "--local", "--list").splitlines()
+                marks = ("\n".join(line for line in settings if line.startswith("git-town-branch")),
+                         capture.git(repo, "for-each-ref", "--format=%(refname)", "refs/branch-metadata"),
+                         os.path.exists(os.path.join(repo, ".git", ".graphite_repo_config")))
+                self.assertEqual(marks, {
+                    "plain": ("", "", False),
+                    "git-town": ("git-town-branch.b1.parent=main\ngit-town-branch.b2.parent=b1\n"
+                                 "git-town-branch.b3.parent=b2", "", False),
+                    "graphite": ("", "refs/branch-metadata/b3", False),
+                    "graphite-repo": ("", "", True)}[stack])
+
+    def test_a_case_may_name_a_stacks_commits_by_their_branches(self):
+        case = {"arguments": "", "stack": "plain",
+                "options": {"layers": ["main", "b1", "0123"], "beneath": ["b2", "main"]}}
+        with mock.patch.object(capture, "run_in_scratch", return_value=(
+                [{"body": {"messages": [{"content": "text"}]}}], "", None, {"main": "m", "b1": "1", "b2": "2"})) as run:
+            ran = cases.run_case("claude", "x", case)
+        self.assertEqual(run.call_args.kwargs["stack"], "plain")
+        self.assertEqual(ran, {"arguments": "", "stack": "plain", "text": "text",
+                               "options": {"layers": ["m", "1", "0123"], "beneath": ["2", "main"]}})
+        self.assertEqual(cases.record([ran])[0]["stack"], "plain")
+        self.assertNotEqual(cases.case_key(ran), cases.case_key({**ran, "stack": "git-town"}))
+
     def test_the_callers_git_variables_and_default_format_are_left_out(self):
         with tempfile.TemporaryDirectory() as elsewhere, mock.patch.dict(os.environ, {
                 "GIT_DIR": elsewhere, "GIT_INDEX_FILE": os.path.join(elsewhere, "index"),
@@ -151,8 +185,9 @@ sys.exit(3 if "--fail" in sys.argv else 0)
         os.chmod("bin/claude", 0o755)
 
     def test_a_relative_path_to_claude_runs_in_the_scratch_repository(self):
-        requests, printed, commit = capture.run_in_scratch(
+        requests, printed, commit, branches = capture.run_in_scratch(
             "bin/claude", "/x y", review_md="REVIEW.md", agent=False, model="m2", reply="pong")
+        self.assertEqual(branches, {"main": commit})
         self.assertEqual(capture.skill_text(requests[-1]), "--disallowedTools=Agent --model m2 -p /x y")
         self.assertEqual(printed, "pong\n")
         self.assertEqual(commit, "81d988fc9dc41b427b1aa08f860612cc246dd7ca")
