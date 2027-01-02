@@ -6,8 +6,17 @@ name: Label issue/PR by title
 # alternatives, matched case-insensitively; the action's action.yml gives the
 # format. Labels are only added, never removed.
 #
-# Copied from aunger/dot-and-tilde's table, less its "plugin: ..." rules,
-# which label-by-files.yml leaves out here too.
+# `skip-on-pull-requests` keeps the "plugin: ..." labels off pull
+# requests: label-by-files.yml decides them there from the changed files, so
+# the two never race for the same label. tests/test_workflow_tables.py checks
+# that the two tables, and propagate-issue-labels.yml's `excluded-labels`,
+# agree on them. Adapted from aunger/dot-and-tilde's table.
+#
+# A plugin's rule is its name as a word, so it also fires where the word
+# means something else: "ersatz" for this repository or its marketplace, and
+# "extracts" as a verb. The .claude/ersatz-tools pin is the one such use the
+# rule leaves out. A label that does not belong is taken off by hand, and
+# comes back only if the title is edited.
 #
 # Runs on "opened", or on "edited" when the title itself changed
 # (github.event.changes.title is present only then), so a body or base-branch
@@ -57,5 +66,16 @@ jobs:
                 "(\\b|_)readme(\\b|_)",
                 "(\\b|_)document\\w*",
                 "(\\b|_)docs?(\\b|_)"
+              ],
+              "plugin: extracts": [
+                "(\\b|_)extracts(\\b|_)"
+              ],
+              "plugin: ersatz": [
+                "(\\b|_)ersatz(?![-_]tools)(\\b|_)"
               ]
             }
+          skip-on-pull-requests: |
+            [
+              "plugin: extracts",
+              "plugin: ersatz"
+            ]
