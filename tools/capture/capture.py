@@ -62,6 +62,8 @@ def stack_branches(repo, stack):
     that tool's for b3, "graphite-repo" by that tool's repository file alone,
     and "plain" not at all.
     """
+    if stack not in STACKS:
+        raise ValueError("no such kind of stack: %r" % (stack,))
     below = "main"
     for name in ("b1", "b2", "b3"):
         git(repo, "checkout", "-q", "-b", name)

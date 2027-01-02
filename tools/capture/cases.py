@@ -61,6 +61,12 @@ def case_key(case):
     return json.dumps([case["arguments"], case["options"], case.get("stack")], sort_keys=True)
 
 
+def shown(case):
+    """A case as a report names it: its arguments, its options, and its stack if it has one."""
+    stack = " in a %s stack" % case["stack"] if case.get("stack") else ""
+    return "%r %s%s" % (case["arguments"], json.dumps(case["options"]), stack)
+
+
 def named(case, **more):
     """A new case with the arguments, options and stack of `case`, and `more`."""
     kept = {name: case[name] for name in ("arguments", "options", "stack") if name in case}
@@ -128,7 +134,7 @@ def compare(render, corpus, out=sys.stdout):
             groups.setdefault(changed_lines(want, case["text"]), []).append(case)
     print("%d of %d reproduced" % (same, len(corpus)), file=out)
     for diff, cases in sorted(groups.items(), key=lambda item: -len(item[1])):
-        examples = "; ".join("%r %s" % (c["arguments"], json.dumps(c["options"])) for c in cases[:3])
+        examples = "; ".join(shown(case) for case in cases[:3])
         print("\n== %d cases, such as %s\n%s" % (len(cases), examples, diff), file=out)
     return len(corpus) - same
 
@@ -154,7 +160,6 @@ def drift(cases, captured, out_dir=None, out=sys.stdout):
     recorded = {case_key(case): case["sha256"] for case in cases}
     changed = 0
     for number, case in enumerate(captured):
-        options = case["options"]
         want = recorded.get(case_key(case))
         if "error" in case:
             status = "failed: " + case["error"]
@@ -165,7 +170,7 @@ def drift(cases, captured, out_dir=None, out=sys.stdout):
         else:
             status = "changed"
         changed += 1
-        print("%s: %r %s" % (status, case["arguments"], json.dumps(options)), file=out)
+        print("%s: %s" % (status, shown(case)), file=out)
         if out_dir and "text" in case:
             os.makedirs(out_dir, exist_ok=True)
             with open(os.path.join(out_dir, "%04d.txt" % number), "w", encoding="utf-8") as f:

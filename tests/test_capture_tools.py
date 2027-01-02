@@ -136,6 +136,10 @@ class ScratchRepository(unittest.TestCase):
                     "graphite": ("", "refs/branch-metadata/b3", False),
                     "graphite-repo": ("", "", True)}[stack])
 
+    def test_an_unknown_kind_of_stack_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "gittown"):
+            self.make(stack="gittown")
+
     def test_a_case_may_name_a_stacks_commits_by_their_branches(self):
         case = {"arguments": "", "stack": "plain",
                 "options": {"layers": ["main", "b1", "0123"], "beneath": ["b2", "main"]}}
@@ -328,6 +332,10 @@ class Cases(unittest.TestCase):
             self.assertEqual(sorted(os.listdir(directory)), ["0001.txt", "0003.txt"])
         report = out.getvalue()
         self.assertIn("changed: 'a b' {\"loud\": true}", report)
+        stacked = {"arguments": "", "options": {}, "stack": "graphite"}
+        out = io.StringIO()
+        cases.drift([{**stacked, "sha256": "0"}], [{**stacked, "text": "t"}], out=out)
+        self.assertIn("changed: '' {} in a graphite stack", out.getvalue())
         self.assertIn("failed: boom: 'c' {}", report)
         self.assertIn("not recorded: 'e' {}", report)
         self.assertIn("3 of 4 cases changed", report)
