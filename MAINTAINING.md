@@ -306,6 +306,9 @@ From the commits, pull requests and issues listed under History.
   `extracts` keeps the contradiction, and `ersatz` fixes it.
 - **Tests that make commits must not read the developer's git settings.**
   Commit signing or hooks there made 12 tests fail ([`c43cf1d`](https://github.com/aunger/dot-and-tilde/commit/c43cf1d)); the tests and the capture tools now set their own.
+- **Git itself differs between machines.**
+  A test of the default branch passed on git 2.43 and failed in CI on git 2.56, which sets `origin/HEAD` on the first fetch where the older one leaves it unset.
+  A scratch repository should set or remove what the test is about, and not rely on what git does by default.
 - **Options nothing passes are dead weight.**
   `render.py` lost its `--last-level` and `--last-max-findings` options and its reading of `CLAUDE_EFFORT`, since the forked reviewer could supply none of them ([`1e9b812`](https://github.com/aunger/dot-and-tilde/commit/1e9b812), [`1235966`](https://github.com/aunger/dot-and-tilde/commit/1235966)).
 - **Claude Code's command line has edges.**
