@@ -129,7 +129,11 @@ class Run(unittest.TestCase):
 import json, os, sys, urllib.request
 if "--silent" in sys.argv:
     sys.exit(0)
-body = {"model": "m", "messages": [{"role": "user", "content": " ".join(sys.argv[1:])}]}
+said = " ".join(sys.argv[1:])
+settings = os.path.join(os.environ["HOME"], ".claude.json")
+if os.path.exists(settings):
+    said += " with " + open(settings).read()
+body = {"model": "m", "messages": [{"role": "user", "content": said}]}
 request = urllib.request.Request(
     os.environ["ANTHROPIC_BASE_URL"] + "/v1/messages", data=json.dumps(body).encode())
 print(json.load(urllib.request.urlopen(request))["content"][0]["text"])
@@ -165,6 +169,18 @@ sys.exit(3 if "--fail" in sys.argv else 0)
         self.assertIn("No such file", cases.run_case("bin/missing", "x", case)["error"])
         self.assertEqual(cases.run_case("bin/claude", "x", case),
                          {"arguments": "a", "options": {"model": "m"}, "text": "--model m -p /x a"})
+
+
+    def test_what_was_typed_last_is_in_claudes_settings_when_it_starts(self):
+        self.assertEqual(capture.remembered(), {})
+        self.assertEqual(capture.remembered("low", "all"),
+                         {"codeReviewLastEffort": "low", "codeReviewLastMaxFindings": "all"})
+        case = {"arguments": "", "options": {"last_level": "xhigh", "last_max_findings": 3}}
+        self.assertEqual(
+            cases.run_case("bin/claude", "x", case)["text"],
+            '-p /x with {"codeReviewLastEffort": "xhigh", "codeReviewLastMaxFindings": 3}')
+        case = {"arguments": "", "options": {"last_level": None, "last_max_findings": None}}
+        self.assertEqual(cases.run_case("bin/claude", "x", case)["text"], "-p /x")
 
 
 class SkillText(unittest.TestCase):
@@ -207,11 +223,6 @@ class Cases(unittest.TestCase):
         self.assertEqual(recorded[0]["sha256"], cases.sha256("a b"))
         self.assertNotIn("text", recorded[0])
 
-    def test_record_keeps_recorded_interactive_cases_and_no_others(self):
-        old = [{"arguments": "", "options": {"last_level": "low"}, "sha256": "0", "captured": "1.0"},
-               {"arguments": "gone", "options": {}, "sha256": "1"}]
-        self.assertEqual(cases.record(self.CORPUS + old)[3:], old[:1])
-
     def test_written_cases_read_back(self):
         out = io.StringIO()
         recorded = cases.record(self.CORPUS)
@@ -220,8 +231,7 @@ class Cases(unittest.TestCase):
         self.assertEqual(len(out.getvalue().splitlines()), len(recorded) + 2)
 
     def test_drift_reports_what_changed_failed_or_is_new(self):
-        recorded = cases.record(self.CORPUS) + [
-            {"arguments": "", "options": {"last_level": "low"}, "sha256": "0"}]
+        recorded = cases.record(self.CORPUS)
         captured = [
             {"arguments": "a b", "options": {}, "text": "a b"},
             {"arguments": "a b", "options": {"loud": True}, "text": "A B!"},
@@ -236,12 +246,7 @@ class Cases(unittest.TestCase):
         self.assertIn("changed: 'a b' {\"loud\": true}", report)
         self.assertIn("failed: boom: 'c' {}", report)
         self.assertIn("not recorded: 'e' {}", report)
-        self.assertIn("3 of 4 cases changed; skipped as interactive: 1", report)
-
-    def test_interactive_cases_are_the_ones_with_a_remembered_value(self):
-        self.assertTrue(cases.interactive({"options": {"last_level": "low"}}))
-        self.assertTrue(cases.interactive({"options": {"last_max_findings": 3}}))
-        self.assertFalse(cases.interactive({"options": {"last_level": None, "agent": False}}))
+        self.assertIn("3 of 4 cases changed", report)
 
 
 if __name__ == "__main__":

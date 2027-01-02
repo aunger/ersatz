@@ -8,6 +8,7 @@ the last request Claude Code made.
 
     capture.py --claude PATH [--no-agent] [--effort LEVEL] [--model MODEL]
                [--gitlab | --origin URL] [--review-md NAME | --review-md-not-followed]
+               [--last-level LEVEL] [--last-max-findings N]
                [--reply TEXT] [--dump DIR] -- PROMPT
 
 PROMPT is what a user would type, such as "/simplify" or "/code-review low".
@@ -19,6 +20,7 @@ MAINTAINING.md at the repository's root says where this fits.
 """
 
 import argparse
+import json
 import os
 import pathlib
 import subprocess
@@ -94,12 +96,24 @@ def skill_text(request):
     return [block["text"] for block in content if block.get("type") == "text"][-1]
 
 
-def run(claude, prompt, cwd, agent=True, effort=None, model=None, reply="ok", dump=None):
+def remembered(last_level=None, last_max_findings=None):
+    """The settings in which Claude Code keeps what was last typed to /code-review.
+
+    An interactive session writes them to ~/.claude.json, for every later
+    session of the user; `claude -p` reads them and does not write them.
+    """
+    settings = {"codeReviewLastEffort": last_level, "codeReviewLastMaxFindings": last_max_findings}
+    return {name: value for name, value in settings.items() if value is not None}
+
+
+def run(claude, prompt, cwd, agent=True, effort=None, model=None, reply="ok", dump=None,
+        settings=None):
     """Run one prompt through `claude -p` against the stub.
 
     Returns the Messages requests Claude Code made and what it printed. With
     `dump`, the stub writes every request it gets to that directory as it
-    arrives, so they are there even when the run fails.
+    arrives, so they are there even when the run fails. `settings` is what
+    the scratch HOME's .claude.json holds when claude starts.
     """
     # claude runs in `cwd`, where a relative path to it would not be found.
     if os.sep in claude:
@@ -118,6 +132,9 @@ def run(claude, prompt, cwd, agent=True, effort=None, model=None, reply="ok", du
                 "ANTHROPIC_API_KEY": "sk-ant-stub",
                 "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
             }
+            if settings:
+                with open(os.path.join(home, ".claude.json"), "w", encoding="utf-8") as f:
+                    json.dump(settings, f)
             command = [claude]
             if not agent:
                 command.append("--disallowedTools=Agent")
@@ -161,17 +178,24 @@ def main(argv):
     parser.add_argument("--review-md", metavar="NAME", help="commit this file to origin's default branch")
     parser.add_argument("--review-md-not-followed", action="store_true",
                         help="commit a REVIEW.md where git does not know origin's default branch")
+    parser.add_argument("--last-level", metavar="LEVEL",
+                        help="the level typed last, as an interactive session would have saved it")
+    parser.add_argument("--last-max-findings", metavar="N",
+                        help="the --max-findings value typed last: a number, or all")
     parser.add_argument("--reply", help="answer with this text, and write what claude prints to standard error")
     parser.add_argument("--dump", metavar="DIR", help="also write every request the stub gets here as JSON")
     parser.add_argument("prompt")
     options = parser.parse_args(argv)
     review_md = "not followed" if options.review_md_not_followed else options.review_md
+    limit = options.last_max_findings
+    limit = int(limit) if limit and limit.isdigit() else limit
     try:
         requests, printed, _ = run_in_scratch(
             options.claude, options.prompt, gitlab=options.gitlab, review_md=review_md,
             origin=options.origin,
             agent=not options.no_agent, effort=options.effort, model=options.model,
-            reply=options.reply or "ok", dump=options.dump)
+            reply=options.reply or "ok", dump=options.dump,
+            settings=remembered(options.last_level, limit))
     except (RuntimeError, OSError) as error:
         sys.exit(str(error))
     if options.reply:
