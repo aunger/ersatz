@@ -376,7 +376,7 @@ def render(words, agent=True, session_effort=None, last_level=None, last_max_fin
         limit = USUAL_LIMIT[body]
     else:
         limit = max_findings
-    usual_limit = limit is USUAL_LIMIT[body] and not (
+    usual_limit = max_findings in ("unset", "ignored", "default") and not (
         max_findings != "default" and last_max_findings)
 
     request = read_target(target, gitlab_repo)
@@ -503,18 +503,23 @@ def branch_commits():
 def default_branch(local_master):
     """The default branch as the built-in finds it: its name, and the refs that hold it.
 
-    origin's, by origin/HEAD or else as origin/main or origin/master, together
-    with the local branch of the same name; without one on origin, the local
-    main, or the local master where `local_master` allows it.
+    origin's, by origin/HEAD where the branch it names is there, or else as
+    origin/main or origin/master, together with the local branch of the same
+    name; without one on origin, the local main, or the local master where
+    `local_master` allows it.
     """
     def exists(ref):
         return git("rev-parse", "--verify", "--quiet", ref + "^{commit}") is not None
 
-    remote = git("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD") or next(
-        (name for name in ("origin/main", "origin/master") if exists("refs/remotes/" + name)), None)
+    # Whole refs throughout: a short name that a tag shares would be ambiguous.
+    remotes = "refs/remotes/"
+    named = git("symbolic-ref", "--quiet", remotes + "origin/HEAD") or ""
+    remote = next((ref for ref in (named, remotes + "origin/main", remotes + "origin/master")
+                   if ref.startswith(remotes + "origin/") and exists(ref)), None)
     if remote:
-        local = "refs/heads/" + remote.split("/", 1)[1]
-        return remote, ["refs/remotes/" + remote] + ([local] if exists(local) else [])
+        name = remote[len(remotes):]
+        local = "refs/heads/" + name.split("/", 1)[1]
+        return name, [remote] + ([local] if exists(local) else [])
     for name in ("main", "master") if local_master else ("main",):
         if exists("refs/heads/" + name):
             return name, ["refs/heads/" + name]
@@ -558,7 +563,8 @@ def branch_beneath():
     local branch does. Either way it has to lie between the default branch
     and HEAD.
     """
-    current = git("symbolic-ref", "--quiet", "--short", "HEAD")
+    local = "refs/heads/"
+    current = (git("symbolic-ref", "--quiet", "HEAD") or "")[len(local):]
     name, refs = default_branch(local_master=False)
     base = branching_point(refs)
     head = git("rev-parse", "HEAD")
@@ -571,7 +577,6 @@ def branch_beneath():
     elif (git("rev-parse", "--verify", "--quiet", "refs/branch-metadata/" + current)
           or os.path.exists(os.path.join(git("rev-parse", "--git-common-dir") or "", ".graphite_repo_config"))):
         pointed_at = branch_commits()
-        local = "refs/heads/"
         if any(ref.startswith(local) and ref != local + current for ref in pointed_at.get(head, ())):
             return None
         below = (git("rev-list", "--topo-order", "%s..HEAD" % base) or "").split()[1:]

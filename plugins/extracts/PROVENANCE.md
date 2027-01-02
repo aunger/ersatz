@@ -66,7 +66,7 @@ The prompt is the last text block of the first user message of that request.
   The inputs behind the differences were then varied together, not one at a time, over 1,102 distinct runs on five models.
   A review of this copy then led to about 2,600 more runs, with the origin remote's URL as a new input, of which 561 are kept as cases.
   What was typed last turned out to be two values in Claude Code's settings file, which a run with `-p` reads: 910 runs with those values set are all as `render.py` had them from 2.1.340, and 591 are kept as cases.
-  For stacks of branches, about 300 runs in repositories of about 100 shapes were each compared with what `render.py` printed in the same repository, and 216 runs in four fixed shapes are kept as cases.
+  For stacks of branches, about 300 runs in repositories of about 100 shapes were each compared with what `render.py` printed in the same repository, and 240 runs in four fixed shapes are kept as cases.
 
 The built-in runs as a forked `general-purpose` subagent, and sets that subagent's reasoning effort to the review's level.
 Its prompt was found to depend on:
@@ -91,14 +91,14 @@ Its prompt was found to depend on:
   `--stack`, with no target, puts a section before everything but the notes: a `git diff` command for each layer of the stack, and how to review layers.
   Every commit between the default branch and `HEAD` that a branch points at, local or on a remote, ends a layer, and `HEAD` ends the last, on a branch or not.
   A tag, a branch at the commit where the stack starts, and what git-town or Graphite say of the branches count for nothing there.
-  The stack starts where `HEAD`'s history leaves the default branch: origin's, by `origin/HEAD` or else as `origin/main` or `origin/master`, or the local branch of the same name, whichever is nearer to `HEAD`; with none on origin, the local `main`, or else the local `master`.
+  The stack starts where `HEAD`'s history leaves the default branch: origin's, by `origin/HEAD` where the branch it names is there, or else as `origin/main` or `origin/master`, or the local branch of the same name, whichever is nearer to `HEAD`; with none on origin, the local `main`, or else the local `master`.
   Fewer than two layers get no section, and more than 30 keep the top 30, the lowest of which then holds the rest.
-  The section is the same at every level, but for a sentence on the limit for each branch, which goes when `--max-findings` or a saved limit sets one, and with `--comment` the posting section is another one, for GitHub or for GitLab by the origin.
+  The section is the same at every level, but for a sentence on the limit for each branch, which goes when `--max-findings` or a saved limit sets one, even the level's usual one, and with `--comment` the posting section is another one, for GitHub or for GitLab by the origin.
 - **The checked-out branch as one layer.**
   Without `--stack` and without a target, a repository that says the branch is stacked on another gets a shorter section, which names the last commit of the branch beneath and the default branch, and which `--comment` adds one sentence to.
   git-town says so with a `git-town-branch.<branch>.parent` setting, and the branch beneath is the one it names, local or else origin's.
   Graphite says so with a record for the branch under `refs/branch-metadata/`, or with its repository file, `.graphite_repo_config` in the git directory; the branch beneath is then the nearest commit below `HEAD` that a branch points at, and counts only if a local branch does.
-  Nothing is added when that commit is not between the default branch and `HEAD`, when another local branch points at `HEAD`, when `HEAD` is on no branch, when git-town names a branch that is missing (even if Graphite's marks are there), or when the default branch is only a local `master`.
+  Nothing is added when that commit is not between the default branch and `HEAD`, when Graphite is what marks the stack and another local branch points at `HEAD`, when `HEAD` is on no branch, when git-town names a branch that is missing (even if Graphite's marks are there), or when the default branch is only a local `master`.
   A target takes away both sections, `--stack` or not.
 - **The target**, which is everything else typed, with any backtick removed, and a leading `#` and the spaces after it.
   A number, `#`number or `!`number, or the URL of a GitHub pull request, a pull request on another GitHub host or a GitLab merge request, as its first word adds instructions for fetching that diff.

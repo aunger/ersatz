@@ -71,6 +71,21 @@ class Arguments(unittest.TestCase):
         self.assertFalse(stacked("--stack a.py", ["base", "one", "two"]))
         self.assertEqual(render.render(["--stack"]), render.render([]))
 
+    def test_stack_names_a_limit_for_each_branch_only_where_none_was_set(self):
+        def names_it(arguments, **options):
+            text = render.render(arguments.split(), layers=["base", "one", "two"], **options)
+            return "counts for each branch on its own, up to 30 findings in all." in text
+        for arguments in ("--stack", "--stack --max-findings default", "--stack --max-findings zzz"):
+            with self.subTest(arguments=arguments):
+                self.assertTrue(names_it(arguments))
+        for arguments in ("--stack --max-findings 10", "--stack --max-findings 9",
+                          "low --stack --max-findings 4", "--stack --max-findings all"):
+            with self.subTest(arguments=arguments):
+                self.assertFalse(names_it(arguments))
+        self.assertFalse(names_it("--stack", last_max_findings=10))
+        self.assertFalse(names_it("--stack --max-findings zzz", last_max_findings=10))
+        self.assertTrue(names_it("--stack --max-findings default", last_max_findings=10))
+
     def test_stack_keeps_the_top_thirty_branches(self):
         layers = ["base"] + ["tip%02d" % number for number in range(1, 33)]
         text = render.render(["--stack"], layers=layers)
@@ -340,6 +355,11 @@ class Repository(unittest.TestCase):
         self.assertEqual(found(), ("origin/master", "origin/master"))
         self.assertEqual(render.default_branch(True)[1],
                          ["refs/remotes/origin/master", "refs/heads/master"])
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/gone")
+        self.assertEqual(found(), ("origin/main", "origin/main"))
+        self.git("tag", "origin/main")
+        self.assertEqual(render.default_branch(True),
+                         ("origin/main", ["refs/remotes/origin/main", "refs/heads/main"]))
         self.git("remote", "rename", "origin", "upstream")
         self.assertEqual(found(), ("main", "main"))
 
@@ -362,6 +382,17 @@ class Repository(unittest.TestCase):
         self.commit("moved.txt", "the branch beneath moved on\n")
         self.git("checkout", "-q", "feat-b")
         self.assertIsNone(render.branch_beneath())
+
+    def test_tags_named_as_the_branches_change_nothing(self):
+        main, a, b = self.stack()
+        self.git("config", "git-town-branch.feat-b.parent", "feat-a")
+        self.git("tag", "feat-b", main)
+        self.git("tag", "feat-a", main)
+        self.assertEqual(render.branch_beneath(), (a, "main"))
+        self.git("config", "--unset", "git-town-branch.feat-b.parent")
+        self.git("update-ref", "refs/branch-metadata/feat-b", main)
+        self.assertEqual(render.branch_beneath(), (a, "main"))
+        self.assertEqual(render.stack_layers(), [main, a, b])
 
     def test_git_town_parent_on_origin_and_the_default_branch_there(self):
         main, a, b = self.stack()

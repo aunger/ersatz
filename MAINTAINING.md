@@ -96,7 +96,7 @@ Do this before each re-baseline, and write what changed into this section with t
 
 ## Capturing a built-in's text
 
-[`tools/capture`](tools/capture/) holds three scripts, and [`tests/test_capture_tools.py`](tests/test_capture_tools.py) covers what they do short of running Claude Code.
+[`tools/capture`](tools/capture/) holds four scripts, and [`tests/test_capture_tools.py`](tests/test_capture_tools.py) covers what they do short of running Claude Code.
 
 - [`stub_api.py`](tools/capture/stub_api.py) stands in for the Messages API: it records each request and answers with a fixed reply.
 - [`capture.py`](tools/capture/capture.py) runs `claude -p` once in a scratch git repository, with a scratch `HOME`, its own git settings, nothing of the caller's environment but `PATH`, a made-up API key and `ANTHROPIC_BASE_URL` at the stub, and prints the skill's text.
@@ -284,6 +284,8 @@ From the commits, pull requests and issues listed under History.
   When a rule is stated as "always", ask which input the captures never varied.
 - **Have the copies review the work.**
   Running `ersatz`'s `simplify` and `code-review` on the pull request that added this document found the relative-path failure in the capture tools, the git variables a hook leaks into them, and, by way of the mislabeled GitLab case, the `REVIEW.md` rule above.
+  Run on the stack support, `code-review` found three places where `render.py` and the built-in read a repository differently, none of them among a hundred repositories already tried: a tag that shares a branch's name, an `origin/HEAD` that names a branch no longer there, and a typed limit equal to the usual one.
+  Each was settled by asking the built-in, and the repositories went into `code_review_repositories.json`.
 - **Check the tools before trusting a difference.**
   See step 2.
 - **The harness does things a prompt cannot.**
